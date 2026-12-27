@@ -38,7 +38,7 @@
             app:fastScrollVerticalThumbDrawable="@drawable/thumb_drawable"
             app:fastScrollVerticalTrackDrawable="@drawable/line_drawable"
             app:layout_behavior="@string/appbar_scrolling_view_behavior"
-            android:paddingBottom="154dip"
+            android:paddingBottom="300dp"
             android:paddingLeft="10dp"
             android:paddingRight="10dp"
             android:background="#141925"
@@ -71,7 +71,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="RETRO64"
-                    android:textColor="#FFFFFF"
+                    android:textColor="#64DFC5"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -83,6 +83,7 @@
                     android:textColor="#FFFFFF"
                     android:textSize="30sp" />
 
+                <Button android:id="@+id/retro64Add" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="＋ Adicionar ROMs" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" android:onClick="onFabRefreshRomsClick"/>
                 <Button
                     android:id="@+id/retro64LibraryMode"
                     android:layout_width="match_parent"
@@ -152,7 +153,13 @@
         </com.google.android.material.appbar.AppBarLayout>
 
 
-        <!-- Reserved advertising area -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginBottom="64dp" android:orientation="vertical" android:padding="16dp" android:background="#141925">
+<TextView android:id="@+id/retro64SelectedTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nenhum jogo" android:textColor="#FFFFFF" android:textSize="22sp"/>
+<Button android:id="@+id/retro64Continue" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="▶ Continuar jogo" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+<Button android:id="@+id/retro64EditControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Editar controle" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+<Button android:id="@+id/retro64GameSettings" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Configurar emulador" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+</LinearLayout>
+<!-- Reserved advertising area -->
         <TextView
             android:id="@+id/retro64AdSpace"
             android:layout_width="match_parent"
