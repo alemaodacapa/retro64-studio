@@ -131,29 +131,9 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         retro64OpenMiniStudio();
     }
 
-    private void retro64OpenMiniStudio()
-    {
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("Mini Studio")
-            .setItems(new String[]{"Reproduzir música", "Reproduzir vídeo"}, (dialog, which) -> {
-                android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
-                intent.setType(which == 0 ? "audio/*" : "video/*");
-                retro64MediaPicker.launch(intent);
-            }).show();
+    private void retro64OpenMiniStudio() {
+        startActivity(new android.content.Intent(this, Retro64StudioActivity.class));
     }
-
-    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> retro64MediaPicker =
-        registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
-            if (result.getResultCode() != RESULT_OK || result.getData() == null || result.getData().getData() == null) return;
-            android.content.Intent play = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-            play.setDataAndType(result.getData().getData(), getContentResolver().getType(result.getData().getData()));
-            play.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            try { startActivity(play); }
-            catch (android.content.ActivityNotFoundException e) {
-                android.widget.Toast.makeText(this, "Nenhum player compatível instalado", android.widget.Toast.LENGTH_LONG).show();
-            }
-        });
 
     private com.google.android.gms.ads.AdView retro64Banner;
     private void retro64Consent() {
@@ -445,7 +425,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             retro64LibraryMode = 0;
 
         retro64UpdateModeLabel();
-        retro64Consent();
+        // Advertising deferred until Classic UI and Studio validation.
         findViewById(R.id.retro64LibraryMode).setOnLongClickListener(v -> { retro64OpenMiniStudio(); return true; });
         findViewById(R.id.retro64SelectedTitle).setOnClickListener(v -> { if (mSelectedItem != null && mSelectedItem.romUri != null) retro64OpenGameMenu(mSelectedItem); });
         findViewById(R.id.retro64EditControls).setOnClickListener(v -> ActivityHelper.startManageTouchscreenProfilesActivity(this));
