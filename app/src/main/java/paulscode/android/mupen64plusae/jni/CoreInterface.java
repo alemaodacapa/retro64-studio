@@ -20,6 +20,8 @@
  */
 package paulscode.android.mupen64plusae.jni;
 
+import paulscode.android.mupen64plusae.ai.Retro64AIEngine;
+
 import android.content.Context;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -239,6 +241,7 @@ class CoreInterface
 
     private void DebugCallback(Pointer Context, int level, String message)
     {
+        Retro64AIEngine.getInstance().analyzeLog(level, message);
         if (level == CoreTypes.m64p_msg_level.M64MSG_ERROR.ordinal())
             Log.e(Context.getString(0), message);
         else if (level == CoreTypes.m64p_msg_level.M64MSG_WARNING.ordinal())

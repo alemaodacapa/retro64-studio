@@ -20,6 +20,8 @@
  */
 package paulscode.android.mupen64plusae.jni;
 
+import paulscode.android.mupen64plusae.ai.Retro64AIEngine;
+
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -1224,6 +1226,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
     @Override
     public void onFpsChanged(int newValue) {
+        Retro64AIEngine.getInstance().onFrameUpdate(newValue);
         mLastFpsChangedTime = System.currentTimeMillis() / 1000L;
 
         if (mListener != null) {
