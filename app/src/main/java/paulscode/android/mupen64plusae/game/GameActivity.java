@@ -492,6 +492,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
                 FrameLayout.LayoutParams newParams = (FrameLayout.LayoutParams) mGameSurface.getLayoutParams();
                 newParams.width = Math.round ( resolutionData.getSurfaceResolutionWidth() * ( mGamePrefs.videoSurfaceZoom / 100.f ) );
                 newParams.height = Math.round ( resolutionData.getSurfaceResolutionHeight() * ( mGamePrefs.videoSurfaceZoom / 100.f ) );
+                newParams.gravity = Gravity.CENTER_HORIZONTAL | (v.getHeight() >= v.getWidth() ? Gravity.TOP : Gravity.CENTER_VERTICAL);
                 mGameSurface.setLayoutParams( newParams );
             }
         });
@@ -1582,9 +1583,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onGameStarted()
     {
         // Set the screen orientation
-        if (mGlobalPrefs.displayOrientation != -1) {
-            setRequestedOrientation( mGlobalPrefs.displayOrientation );
-        }
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
     }
 
     @Override
