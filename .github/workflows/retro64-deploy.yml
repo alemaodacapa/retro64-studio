@@ -28,3 +28,14 @@ jobs:
           result=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" health)
           test "$result" = RETRO64_DEPLOY_CONNECTED
           echo "Restricted gateway verified"
+          capabilities=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" capabilities)
+          grep -qx upload <<< "$capabilities"
+          mkdir "$d/probe"
+          printf '%s\n' 'Retro64 transfer verification only' > "$d/probe/README.txt"
+          tar -czf "$d/probe.tar.gz" -C "$d/probe" README.txt
+          expected=$(sha256sum "$d/probe.tar.gz" | cut -d ' ' -f1)
+          response=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" upload < "$d/probe.tar.gz")
+          grep -qx RETRO64_UPLOAD_OK <<< "$response"
+          actual=$(awk '/^[0-9a-f]{64} / {print $1}' <<< "$response")
+          test "$expected" = "$actual"
+          echo "Private staging upload verified by SHA-256"
