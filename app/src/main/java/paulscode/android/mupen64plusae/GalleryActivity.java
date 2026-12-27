@@ -133,8 +133,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         String[] modes = {"Carrossel", "Grade", "Lista"};
 
-        button.setText("Visualizacao: " +
-            modes[retro64LibraryMode]);
+        button.setText(retro64LibraryMode == 0 ? "Ver lista clássica" : "Ver carrossel");
     }
 
     private DrawerLayout mDrawerLayout = null;
@@ -384,11 +383,14 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             retro64LibraryMode = 0;
 
         retro64UpdateModeLabel();
+        findViewById(R.id.retro64EditControls).setOnClickListener(v -> ActivityHelper.startManageTouchscreenProfilesActivity(this));
+        findViewById(R.id.retro64Continue).setOnClickListener(v -> { if (mSelectedItem != null) onGalleryItemLongClick(mSelectedItem); });
+        findViewById(R.id.retro64GameSettings).setOnClickListener(v -> { if (mSelectedItem != null && mSelectedItem.romUri != null) { GalleryItem item = mSelectedItem; tagForRefreshNeeded(); ActivityHelper.startGamePrefsActivity(this, item.romUri, item.md5, item.crc, item.headerName, item.goodName, item.displayName, item.countryCode.getValue()); } });
 
         findViewById(R.id.retro64LibraryMode)
             .setOnClickListener(v -> {
                 retro64LibraryMode =
-                    (retro64LibraryMode + 1) % 3;
+                    retro64LibraryMode == 0 ? 2 : 0;
 
                 getSharedPreferences(
                     "retro64_ui", MODE_PRIVATE
@@ -1054,6 +1056,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     public void onGalleryItemClick(GalleryItem item)
     {
         mSelectedItem = item;
+        ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(item.displayName);
+        if (retro64LibraryMode == 0 && !mAppData.isAndroidTv) return;
 
         // Show the game info sidebar
         mDrawerList.setVisibility(View.GONE);
@@ -1232,6 +1236,12 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         List<GalleryItem> galleryItems = items;
         mGridView.setAdapter( new GalleryItem.Adapter( this, items ) );
+        if (retro64LibraryMode == 0) {
+            GalleryItem selected = null;
+            for (GalleryItem candidate : galleryItems) { if (candidate.romUri != null) { if (selected == null) selected = candidate; if (mSelectedItem != null && candidate.md5.equals(mSelectedItem.md5)) { selected = candidate; break; } } }
+            mSelectedItem = selected;
+            ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(selected == null ? "Nenhum jogo" : selected.displayName);
+        }
 
         if (mSelectedItem != null) {
             // Repopulate the game sidebar
