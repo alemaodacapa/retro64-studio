@@ -83,15 +83,15 @@
                     android:textColor="#FFFFFF"
                     android:textSize="30sp" />
 
-                <Button android:id="@+id/retro64Add" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="＋ Adicionar ROMs" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" android:onClick="onFabRefreshRomsClick"/>
+                <Button android:id="@+id/retro64Add" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="＋ Adicionar ROMs" android:textAllCaps="false" android:backgroundTint="#64DFC5" android:textColor="#102A28" android:onClick="onFabRefreshRomsClick"/>
                 <Button
                     android:id="@+id/retro64LibraryMode"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:minHeight="48dp"
-                    android:backgroundTint="#64DFC5"
-                    android:textColor="#102A28"
+                    android:backgroundTint="#202D38"
+                    android:textColor="#FFFFFF"
                     android:text="Carrossel"
                     android:textAllCaps="false" />
 
@@ -155,9 +155,12 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginBottom="64dp" android:orientation="vertical" android:padding="16dp" android:background="#141925">
 <TextView android:id="@+id/retro64SelectedTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nenhum jogo" android:textColor="#FFFFFF" android:textSize="22sp"/>
-<Button android:id="@+id/retro64Continue" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="▶ Continuar jogo" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
-<Button android:id="@+id/retro64EditControls" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Editar controle" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
-<Button android:id="@+id/retro64GameSettings" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Configurar emulador" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+<Button android:id="@+id/retro64Continue" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="▶ Continuar jogo" android:textAllCaps="false" android:backgroundTint="#64DFC5" android:textColor="#102A28" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+<Button android:id="@+id/retro64EditControls" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="8dp" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Editar controle" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+<Button android:id="@+id/retro64GameSettings" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Configurar emulador" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+</LinearLayout>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Importe seus arquivos .z64, .n64, .v64 ou ZIP." android:textColor="#CBD5E1" android:textSize="12sp"/>
 </LinearLayout>
 <!-- Reserved advertising area -->
         <TextView
@@ -176,6 +179,7 @@
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/menuItem_refreshRoms"
+            android:visibility="gone"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
