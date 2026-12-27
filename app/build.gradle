@@ -9,7 +9,7 @@ android {
     buildFeatures.buildConfig = true
 
     defaultConfig {
-        applicationId = "org.mupen64plusae.v3.alpha"
+        applicationId = "br.com.fitowaylabs.retro64studio"
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
         }
@@ -26,7 +26,7 @@ android {
         debug {
             minifyEnabled false
             jniDebuggable true
-            applicationIdSuffix ".debug"
+            applicationIdSuffix ".classicpreview"
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {
                 debugSymbolLevel = 'FULL'
