@@ -155,6 +155,39 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             }
         });
 
+    private com.google.android.gms.ads.AdView retro64Banner;
+    private void retro64Consent() {
+        com.google.android.ump.ConsentInformation info = com.google.android.ump.UserMessagingPlatform.getConsentInformation(this);
+        android.view.View privacy = findViewById(R.id.retro64Privacy);
+        privacy.setOnClickListener(v -> com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(this, error -> retro64RefreshAds(info)));
+        info.requestConsentInfoUpdate(this, new com.google.android.ump.ConsentRequestParameters.Builder().build(),
+            () -> {
+                privacy.setVisibility(info.getPrivacyOptionsRequirementStatus() == com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED ? View.VISIBLE : View.GONE);
+                com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(this, error -> retro64RefreshAds(info));
+            }, error -> retro64RefreshAds(info));
+    }
+
+    private void retro64RefreshAds(com.google.android.ump.ConsentInformation info) {
+        if (isFinishing() || isDestroyed()) return;
+        android.widget.FrameLayout slot = findViewById(R.id.retro64BannerSlot);
+        if (!info.canRequestAds() || getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+            if (retro64Banner != null) { retro64Banner.destroy(); retro64Banner = null; }
+            slot.removeAllViews();
+            slot.setVisibility(View.GONE);
+            return;
+        }
+        if (retro64Banner != null) return;
+        com.google.android.gms.ads.MobileAds.initialize(this, status -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || retro64Banner != null || !info.canRequestAds()) return;
+            retro64Banner = new com.google.android.gms.ads.AdView(this);
+            retro64Banner.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
+            retro64Banner.setAdUnitId(BuildConfig.DEBUG ? "ca-app-pub-3940256099942544/6300978111" : "ca-app-pub-2515537651988762/4638855525");
+            slot.addView(retro64Banner, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
+            slot.setVisibility(View.VISIBLE);
+            retro64Banner.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
+        }));
+    }
+
     private void retro64UpdateModeLabel()
     {
         android.widget.Button button =
@@ -412,6 +445,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             retro64LibraryMode = 0;
 
         retro64UpdateModeLabel();
+        retro64Consent();
         findViewById(R.id.retro64LibraryMode).setOnLongClickListener(v -> { retro64OpenMiniStudio(); return true; });
         findViewById(R.id.retro64SelectedTitle).setOnClickListener(v -> { if (mSelectedItem != null && mSelectedItem.romUri != null) retro64OpenGameMenu(mSelectedItem); });
         findViewById(R.id.retro64EditControls).setOnClickListener(v -> ActivityHelper.startManageTouchscreenProfilesActivity(this));
