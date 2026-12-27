@@ -383,6 +383,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             retro64LibraryMode = 0;
 
         retro64UpdateModeLabel();
+        findViewById(R.id.retro64SelectedTitle).setOnClickListener(v -> { if (mSelectedItem != null && mSelectedItem.romUri != null) retro64OpenGameMenu(mSelectedItem); });
         findViewById(R.id.retro64EditControls).setOnClickListener(v -> ActivityHelper.startManageTouchscreenProfilesActivity(this));
         findViewById(R.id.retro64Continue).setOnClickListener(v -> { if (mSelectedItem != null) onGalleryItemLongClick(mSelectedItem); });
         findViewById(R.id.retro64GameSettings).setOnClickListener(v -> { if (mSelectedItem != null && mSelectedItem.romUri != null) { GalleryItem item = mSelectedItem; tagForRefreshNeeded(); ActivityHelper.startGamePrefsActivity(this, item.romUri, item.md5, item.crc, item.headerName, item.goodName, item.displayName, item.countryCode.getValue()); } });
@@ -417,7 +418,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
                             if(newState == RecyclerView.SCROLL_STATE_IDLE)
                             {
-                                floatingActionButton.show();
+                                floatingActionButton.setVisibility(View.GONE);
                             }
                             else
                             {
@@ -1058,6 +1059,11 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         mSelectedItem = item;
         ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(item.displayName);
         if (retro64LibraryMode == 0 && !mAppData.isAndroidTv) return;
+        retro64OpenGameMenu(item);
+    }
+
+    private void retro64OpenGameMenu(GalleryItem item)
+    {
 
         // Show the game info sidebar
         mDrawerList.setVisibility(View.GONE);
