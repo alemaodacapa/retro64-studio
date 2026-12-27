@@ -1,0 +1,105 @@
+name: Retro64 Studio 1.5 ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - retro64-ai-v1.5
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Configure Android
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK
+        run: |
+          sdkmanager "platforms;android-37" \
+            "build-tools;36.0.0" \
+            "cmake;3.22.1" \
+            "ndk;30.0.16248370"
+
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+
+      - name: Configure ARM64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          for p in Path(".").rglob("*.gradle"):
+              s = p.read_text()
+              new = re.sub(
+                  r'(?m)^(\s*abiFilters)\b[^\n]*',
+                  r'\1 "arm64-v8a"',
+                  s
+              )
+              if new != s:
+                  p.write_text(new)
+                  print("ARM64:", p)
+          PY
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Compile APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Validate APK
+        run: |
+          mkdir -p dist
+
+          cp app/build/outputs/apk/debug/Mupen64PlusAE-debug.apk \
+            dist/Retro64-Studio-1.5-Experimental-ARM64.apk
+
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
+            -c -P 16 4 dist/*.apk
+
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          apk = next(Path("dist").glob("*.apk"))
+
+          with zipfile.ZipFile(apk) as z:
+              abis = {
+                  n.split("/")[1]
+                  for n in z.namelist()
+                  if n.startswith("lib/") and n.endswith(".so")
+              }
+              print("ABIs:", abis)
+              assert abis == {"arm64-v8a"}, abis
+              assert z.testzip() is None
+          PY
+
+          cd dist
+          sha256sum *.apk > SHA256SUMS.txt
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Retro64-Studio-1.5-Experimental
+          path: dist/
+          retention-days: 30
