@@ -8,7 +8,7 @@ permissions: {}
 jobs:
   connection:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Verify restricted SSH gateway
         shell: bash
@@ -25,16 +25,19 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           printf '%s\n' "$SSH_KEY" > "$d/key"
           printf '%s\n' "$SSH_HOSTS" > "$d/known_hosts"
-          result=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" health)
+          echo "Checking SSH connectivity and authentication"
+          result=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" health)
           test "$result" = RETRO64_DEPLOY_CONNECTED
           echo "Restricted gateway verified"
-          capabilities=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" capabilities)
+          echo "Checking gateway capabilities"
+          capabilities=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" capabilities)
           grep -qx upload <<< "$capabilities"
           mkdir "$d/probe"
           printf '%s\n' 'Retro64 transfer verification only' > "$d/probe/README.txt"
           tar -czf "$d/probe.tar.gz" -C "$d/probe" README.txt
           expected=$(sha256sum "$d/probe.tar.gz" | cut -d ' ' -f1)
-          response=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" upload < "$d/probe.tar.gz")
+          echo "Uploading private staging probe"
+          response=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" upload < "$d/probe.tar.gz")
           grep -qx RETRO64_UPLOAD_OK <<< "$response"
           actual=$(awk '/^[0-9a-f]{64} / {print $1}' <<< "$response")
           test "$expected" = "$actual"
