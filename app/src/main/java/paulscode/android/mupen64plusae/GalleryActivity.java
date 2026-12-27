@@ -126,6 +126,11 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private RecyclerView mGridView;
     private int retro64LibraryMode = 0;
 
+    public void onRetro64MiniStudioClick(android.view.View view)
+    {
+        retro64OpenMiniStudio();
+    }
+
     private void retro64OpenMiniStudio()
     {
         new android.app.AlertDialog.Builder(this)
