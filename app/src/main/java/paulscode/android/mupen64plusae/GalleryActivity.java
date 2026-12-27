@@ -564,18 +564,20 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             Resources r = getResources();
             int margin = (int) TypedValue.applyDimension(
                     TypedValue.COMPLEX_UNIT_DIP,
-                    24,
+                    80,
                     r.getDisplayMetrics()
             );
 
             if (floatingActionButton != null) {
                 CoordinatorLayout.LayoutParams params = (CoordinatorLayout.LayoutParams)floatingActionButton.getLayoutParams();
-                params.bottomMargin = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom + margin;
+                params.bottomMargin = margin;
                 floatingActionButton.setLayoutParams(params);
             }
 
             DrawerLayout.LayoutParams params = (DrawerLayout.LayoutParams)coordLayout.getLayoutParams();
-            params.topMargin = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top;
+            params.topMargin = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()).top;
+            params.bottomMargin = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom;
+            params.leftMargin = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()).left;
             params.rightMargin = insets.getInsets(WindowInsetsCompat.Type.systemBars()).right;
             coordLayout.setLayoutParams(params);
 
@@ -1105,7 +1107,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         // Don't let the activity sleep in the middle of scan
         getWindow().setFlags( WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON );
 
-        mCacheRomInfoFragment.refreshRoms(searchUri, searchZips, downloadArt, clearGallery, searchSubdirectories,
+        mCacheRomInfoFragment.refreshRoms(searchUri, searchZips, true, clearGallery, searchSubdirectories,
                 searchSingleFile, mAppData, mGlobalPrefs);
     }
 
