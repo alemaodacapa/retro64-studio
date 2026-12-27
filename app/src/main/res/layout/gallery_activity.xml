@@ -98,6 +98,7 @@
                     android:text="Carrossel"
                     android:textAllCaps="false" />
 
+                <Button android:id="@+id/retro64Privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Opções de privacidade" android:textAllCaps="false" android:visibility="gone" android:backgroundTint="#202D38" android:textColor="#FFFFFF"/>
             </LinearLayout>
 
             <androidx.appcompat.widget.Toolbar
@@ -165,6 +166,7 @@
 </LinearLayout>
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Importe seus arquivos .z64, .n64, .v64 ou ZIP." android:textColor="#CBD5E1" android:textSize="12sp"/>
 </LinearLayout>
+<FrameLayout android:id="@+id/retro64BannerSlot" android:layout_width="match_parent" android:layout_height="50dp" android:layout_gravity="bottom" android:layout_marginBottom="8dp" android:elevation="2dp" android:visibility="gone" android:background="#141925"/>
 <!-- Reserved advertising area -->
         <TextView
             android:id="@+id/retro64AdSpace"
