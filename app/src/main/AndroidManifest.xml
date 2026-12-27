@@ -67,6 +67,7 @@
         android:fullBackupContent="@xml/backup_descriptor">
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-2515537651988762~1115377633" />
 
+        <activity android:name="paulscode.android.mupen64plusae.Retro64StudioActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name="paulscode.android.mupen64plusae.SplashActivity"
             android:label="@string/SplashActivity_title"
