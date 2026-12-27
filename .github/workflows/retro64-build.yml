@@ -62,6 +62,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Restore preview signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: retro64-classic-preview-signing-v1
+
       - name: Compile APK
         run: |
           chmod +x gradlew
@@ -72,10 +78,14 @@ jobs:
           mkdir -p dist
 
           cp app/build/outputs/apk/debug/Mupen64PlusAE-debug.apk \
-            dist/Retro64-Studio-1.6-Alpha02-ARM64.apk
+            dist/Retro64-Studio-1.6-ClassicPreview-ARM64.apk
 
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
             -c -P 16 4 dist/*.apk
+
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging dist/*.apk | tee dist/APK-INFO.txt
+          grep -q "package: name='br.com.fitowaylabs.retro64studio.classicpreview'" dist/APK-INFO.txt
 
           python3 - <<'PY'
           import zipfile
@@ -100,6 +110,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: Retro64-Studio-1.6-Alpha02
+          name: Retro64-Studio-1.6-ClassicPreview
           path: dist/
           retention-days: 30
