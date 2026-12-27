@@ -1,10 +1,10 @@
-name: Retro64 Studio 1.5 ARM64
+name: Retro64 Studio 1.6 ARM64
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - retro64-ai-v1.5
+      - retro64-studio-v1.6
 
 permissions:
   contents: read
@@ -72,7 +72,7 @@ jobs:
           mkdir -p dist
 
           cp app/build/outputs/apk/debug/Mupen64PlusAE-debug.apk \
-            dist/Retro64-Studio-1.5-Experimental-ARM64.apk
+            dist/Retro64-Studio-1.6-Alpha01-ARM64.apk
 
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
             -c -P 16 4 dist/*.apk
@@ -100,6 +100,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: Retro64-Studio-1.5-Experimental
+          name: Retro64-Studio-1.6-Alpha01
           path: dist/
           retention-days: 30

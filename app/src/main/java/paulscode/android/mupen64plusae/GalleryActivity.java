@@ -124,6 +124,19 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
     // Widgets
     private RecyclerView mGridView;
+    private int retro64LibraryMode = 0;
+
+    private void retro64UpdateModeLabel()
+    {
+        android.widget.Button button =
+            findViewById(R.id.retro64LibraryMode);
+
+        String[] modes = {"Carrossel", "Grade", "Lista"};
+
+        button.setText("Visualizacao: " +
+            modes[retro64LibraryMode]);
+    }
+
     private DrawerLayout mDrawerLayout = null;
     private ActionBarDrawerToggle mDrawerToggle;
     private GameSidebar mDrawerList;
@@ -361,6 +374,33 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         // Lay out the content
         setContentView( R.layout.gallery_activity );
         mGridView = findViewById( R.id.gridview );
+
+        retro64LibraryMode = getSharedPreferences(
+            "retro64_ui", MODE_PRIVATE
+        ).getInt("library_mode", 0);
+
+        if (retro64LibraryMode < 0 ||
+            retro64LibraryMode > 2)
+            retro64LibraryMode = 0;
+
+        retro64UpdateModeLabel();
+
+        findViewById(R.id.retro64LibraryMode)
+            .setOnClickListener(v -> {
+                retro64LibraryMode =
+                    (retro64LibraryMode + 1) % 3;
+
+                getSharedPreferences(
+                    "retro64_ui", MODE_PRIVATE
+                ).edit().putInt(
+                    "library_mode", retro64LibraryMode
+                ).apply();
+
+                retro64UpdateModeLabel();
+                mCurrentVisiblePosition = 0;
+                refreshGridAsync();
+            });
+
 
         FloatingActionButton floatingActionButton = findViewById(R.id.menuItem_refreshRoms);
 
@@ -1120,7 +1160,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
     synchronized void refreshGrid(List<GalleryItem> items, List<GalleryItem> recentItems)
     {
-        if( mGlobalPrefs.isRecentShown && TextUtils.isEmpty(mSearchQuery) && recentItems.size() > 0 )
+        if( retro64LibraryMode == 1 && mGlobalPrefs.isRecentShown && TextUtils.isEmpty(mSearchQuery) && recentItems.size() > 0 )
         {
             List<GalleryItem> combinedItems = new ArrayList<>();
 
@@ -1166,7 +1206,24 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
                 .ceil( width * 1.0 / ( galleryMaxWidth + galleryHalfSpacing * 2 ) );
         galleryWidth = width / galleryColumns - galleryHalfSpacing * 2;
 
-        layoutManager.setSpanCount( galleryColumns );
+        if (retro64LibraryMode == 0)
+        {
+            galleryColumns = 1;
+            galleryWidth = galleryMaxWidth;
+
+            layoutManager.setOrientation(
+                RecyclerView.HORIZONTAL);
+        }
+        else if (retro64LibraryMode == 2)
+        {
+            galleryColumns = 1;
+            galleryWidth = Math.min(
+                galleryMaxWidth, width);
+        }
+
+        layoutManager.setSpanCount(
+            Math.max(1, galleryColumns));
+
 
         mGridView.setFocusable(false);
         mGridView.setFocusableInTouchMode(false);

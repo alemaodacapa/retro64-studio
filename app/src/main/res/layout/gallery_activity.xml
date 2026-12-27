@@ -58,6 +58,44 @@
             app:elevation="0dp"
             android:background="@drawable/bg_black_gradient">
 
+
+            <!-- Retro64 Studio header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:background="#0B1020">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Retro64 Studio"
+                    android:textColor="#FFFFFF"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="1.6 Alpha 01 | Powered by Fitowaylabs"
+                    android:textColor="#93C5FD"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/retro64LibraryMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:minHeight="48dp"
+                    android:backgroundTint="#2563EB"
+                    android:textColor="#FFFFFF"
+                    android:text="Carrossel"
+                    android:textAllCaps="false" />
+
+            </LinearLayout>
+
             <androidx.appcompat.widget.Toolbar
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
@@ -113,13 +151,29 @@
 
         </com.google.android.material.appbar.AppBarLayout>
 
+
+        <!-- Reserved advertising area -->
+        <TextView
+            android:id="@+id/retro64AdSpace"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp"
+            android:background="#1E293B"
+            android:gravity="center"
+            android:text="Espaco reservado para publicidade"
+            android:textColor="#CBD5E1"
+            android:textSize="12sp" />
+
         <com.google.android.material.floatingactionbutton.FloatingActionButton
             android:id="@+id/menuItem_refreshRoms"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="24dp"
-            android:layout_marginBottom="24dp"
+            android:layout_marginBottom="80dp"
             android:nextFocusUp="@id/gridview"
             android:nextFocusLeft="@id/gridview"
             android:background="@color/blue1"
