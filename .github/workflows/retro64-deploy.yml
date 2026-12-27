@@ -1,0 +1,30 @@
+name: Retro64 Hostinger connection
+on:
+  push:
+    branches: [retro64-studio-v1.6]
+    paths: ['.github/workflows/retro64-deploy.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  connection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify restricted SSH gateway
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$SSH_HOSTS" > "$d/known_hosts"
+          result=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=20 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" health)
+          test "$result" = RETRO64_DEPLOY_CONNECTED
+          echo "Restricted gateway verified"
