@@ -41,7 +41,7 @@
             android:paddingBottom="154dip"
             android:paddingLeft="10dp"
             android:paddingRight="10dp"
-            android:background="@color/mupen_black"
+            android:background="#141925"
             />
 
         <ImageView
@@ -65,23 +65,23 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="14dp"
-                android:background="#0B1020">
+                android:background="#141925">
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Retro64 Studio"
+                    android:text="RETRO64"
                     android:textColor="#FFFFFF"
-                    android:textSize="24sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="1.6 Alpha 01 | Powered by Fitowaylabs"
-                    android:textColor="#93C5FD"
-                    android:textSize="12sp" />
+                    android:text="Minha coleção"
+                    android:textColor="#FFFFFF"
+                    android:textSize="30sp" />
 
                 <Button
                     android:id="@+id/retro64LibraryMode"
@@ -89,8 +89,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:minHeight="48dp"
-                    android:backgroundTint="#2563EB"
-                    android:textColor="#FFFFFF"
+                    android:backgroundTint="#64DFC5"
+                    android:textColor="#102A28"
                     android:text="Carrossel"
                     android:textAllCaps="false" />
 
