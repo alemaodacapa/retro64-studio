@@ -37,8 +37,16 @@ public class Retro64StudioActivity extends Activity {
         getWindow().setStatusBarColor(0xff141925); getWindow().setNavigationBarColor(0xff141925);
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(0xff141925);
         LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(20),dp(16),dp(20),dp(20)); scroll.addView(root); setContentView(scroll);
+        scroll.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            root.setPadding(dp(20)+bars.left,dp(16)+bars.top,dp(20)+bars.right,dp(20)+bars.bottom);
+            return insets;
+        });
+        if(android.os.Build.VERSION.SDK_INT<30) { scroll.setOnApplyWindowInsetsListener(null); scroll.setFitsSystemWindows(true); }
+        scroll.requestApplyInsets();
         add(root,label("RETRO64 • MINI STUDIO",18,0xff64dfc5));
         add(root,label("Retro64 Player",30,Color.WHITE));
+        View divider=new View(this); divider.setBackgroundColor(0xff64dfc5); root.addView(divider,new LinearLayout.LayoutParams(-1,dp(2)));
         status=label("Escolha suas músicas ou vídeos locais",16,0xffcbd5e1); add(root,status);
         add(root,button("Abrir músicas / MP4",()->{
             Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"}); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,101);
