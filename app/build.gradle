@@ -11,7 +11,14 @@ android {
     defaultConfig {
         applicationId = "br.com.fitowaylabs.retro64studio"
         // Direct APK and Play build are separate distribution channels.
-        manifestPlaceholders = [retro64DirectCheckout: (project.findProperty("retro64PlayDistribution") != "true").toString()]
+        def premiumHost = (project.findProperty("retro64PremiumHost") ?: "fitowaylabs.com.br").toString()
+        if (!(premiumHost in ["fitowaylabs.com.br", "hubplayer.com.br"])) {
+            throw new GradleException("Unsupported Retro64 Premium host")
+        }
+        manifestPlaceholders = [
+            retro64DirectCheckout: (project.findProperty("retro64PlayDistribution") != "true").toString(),
+            retro64PremiumHost: premiumHost
+        ]
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
         }
