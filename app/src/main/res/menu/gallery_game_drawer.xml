@@ -12,15 +12,16 @@
         android:title="@string/actionStart_title"
         android:titleCondensed="@string/actionStart_summary"/>
     <item
-        android:id="@+id/menuItem_connectNetplayServer"
+        android:id="@+id/menuItem_connectNetplayServer" android:visible="false"
         android:icon="@drawable/ic_users"
         android:title="@string/actionConnectNetplay_title"
         android:titleCondensed="@string/actionConnectNetplay_summary"/>
     <item
-        android:id="@+id/menuItem_startNetplayServer"
+        android:id="@+id/menuItem_startNetplayServer" android:visible="false"
         android:icon="@drawable/ic_users"
         android:title="@string/actionStartNetplay_title"
         android:titleCondensed="@string/actionStartNetplay_summary"/>
+    <item android:id="@+id/retro_cover" android:title="Escolher capa local" android:icon="@drawable/ic_picture"/>
     <item
         android:id="@+id/menuItem_settings"
         android:icon="@drawable/ic_settings"
@@ -36,4 +37,6 @@
         android:title="@string/actionCreateShortcut_title"
         android:titleCondensed="@string/actionCreateShortcut_summary"/>
 
+    <item android:id="@+id/retro64ChooseCover" android:title="Alterar capa"/>
+    <item android:id="@+id/retro64ChooseBanner" android:title="Alterar banner de destaque"/>
 </menu>

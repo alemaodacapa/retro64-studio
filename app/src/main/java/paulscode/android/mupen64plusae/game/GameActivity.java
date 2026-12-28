@@ -180,7 +180,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     }};
     private void retro64GameAds(){
         android.widget.FrameLayout slot=findViewById(R.id.retro64GameBanner);if(slot==null)return;
-        boolean eligible=!paulscode.android.mupen64plusae.retro.PremiumClient.active(this);
+        boolean eligible=false; // Advertising postponed; retain banner slot for future launch.
         if(!eligible){if(retro64GameHouse!=null)retro64GameHouse.stop();retro64GameHouse=null;slot.setVisibility(View.GONE);return;}
         slot.setVisibility(View.VISIBLE);if(retro64GameHouse==null){retro64GameHouse=new paulscode.android.mupen64plusae.retro.HouseBanner(slot);retro64GameHouse.start();}
     }
@@ -229,11 +229,102 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         float factor=Math.min(1f,Math.min((float)host.getWidth()/Math.max(1,p.width),(float)host.getHeight()/Math.max(1,p.height)));
         p.width=Math.max(1,Math.round(p.width*factor));p.height=Math.max(1,Math.round(p.height*factor));p.gravity=Gravity.CENTER;
     }
+    private boolean retro64EditingControls;
+    private String retro64DragAsset;
+    private int retro64DragPointer=-1;
+    private float retro64DragOffsetX,retro64DragOffsetY;
+    private android.graphics.Rect retro64DragFrame;
+    private final java.util.Map<String,Integer> retro64OriginalCoords=new java.util.HashMap<>();
+    private final java.util.Set<String> retro64MovedAssets=new java.util.HashSet<>();
+    private static final String[] RETRO64_CONTROL_ASSETS={"analog","dpad","buttonS","buttonZ","buttonL","buttonR","buttonA","buttonB","groupAB","buttonCu","buttonCd","buttonCl","buttonCr","groupC","buttonSen"};
+    private String retro64ControlKey(String asset,String axis){
+        return mGamePrefs.touchscreenProfile.getName()+":"+
+            getResources().getConfiguration().orientation+":"+asset+axis;
+    }
+    private void retro64LoadControlPositions(){
+        android.content.SharedPreferences prefs=getSharedPreferences("retro64_control_layout",MODE_PRIVATE);
+        for(String asset:RETRO64_CONTROL_ASSETS)for(String axis:new String[]{"-x","-y"}){
+            String key=retro64ControlKey(asset,axis);
+            // Do not enable previously hidden buttons or alter their appearance.
+            if(mGamePrefs.touchscreenProfile.getInt(asset+"-x",-1)>=0&&mGamePrefs.touchscreenProfile.getInt(asset+"-y",-1)>=0&&prefs.contains(key))
+                mGamePrefs.touchscreenProfile.putInt(asset+axis,Math.max(0,Math.min(100,prefs.getInt(key,0))));
+        }
+    }
+    private void retro64ToggleControlEdit(){
+        if(retro64EditingControls){retro64FinishControlEdit(true);return;}
+        if(mTouchscreenMap==null||mTouchscreenController==null||mCoreFragment==null||!mCoreFragment.hasServiceStarted()||mIsNetplayEnabled){
+            android.widget.Toast.makeText(this,"Edite os controles durante uma partida local iniciada",0).show();return;
+        }
+        retro64OriginalCoords.clear();retro64MovedAssets.clear();
+        for(String asset:RETRO64_CONTROL_ASSETS)for(String axis:new String[]{"-x","-y"})
+            retro64OriginalCoords.put(asset+axis,mGamePrefs.touchscreenProfile.getInt(asset+axis,-1));
+        retro64EditingControls=true;retro64DragAsset=null;retro64DragPointer=-1;
+        mCoreFragment.pauseEmulator();mOverlay.onTouchControlsShow();
+        mDrawerLayout.setDrawerLockMode(androidx.drawerlayout.widget.DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+        ((android.widget.Button)findViewById(R.id.retro64GameEdit)).setText("SALVAR");
+        findViewById(R.id.retro64GameEditCancel).setVisibility(View.VISIBLE);
+        android.widget.Toast.makeText(this,"Arraste os botões e toque em Salvar",0).show();
+    }
+    private void retro64FinishControlEdit(boolean save){
+        if(!retro64EditingControls)return;
+        if(save){
+            android.content.SharedPreferences.Editor editor=getSharedPreferences("retro64_control_layout",MODE_PRIVATE).edit();
+            for(String asset:retro64MovedAssets)for(String axis:new String[]{"-x","-y"})
+                editor.putInt(retro64ControlKey(asset,axis),mGamePrefs.touchscreenProfile.getInt(asset+axis,0));
+            editor.apply();
+        }else{
+            for(String asset:retro64MovedAssets){
+                for(String axis:new String[]{"-x","-y"})mGamePrefs.touchscreenProfile.putInt(asset+axis,retro64OriginalCoords.get(asset+axis));
+                mTouchscreenMap.refreshButtonPosition(mGamePrefs.touchscreenProfile,asset);
+            }
+        }
+        retro64EditingControls=false;retro64DragAsset=null;retro64DragPointer=-1;retro64MovedAssets.clear();
+        mDrawerLayout.setDrawerLockMode(androidx.drawerlayout.widget.DrawerLayout.LOCK_MODE_UNLOCKED);
+        ((android.widget.Button)findViewById(R.id.retro64GameEdit)).setText("EDITAR");
+        findViewById(R.id.retro64GameEditCancel).setVisibility(View.GONE);mOverlay.postInvalidate();mOverlay.requestFocus();
+        if(mCoreFragment!=null&&!mDrawerLayout.isDrawerOpen(GravityCompat.START))mCoreFragment.resumeEmulator();
+    }
+    private boolean retro64DragControl(MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            retro64DragAsset=null;retro64DragPointer=event.getPointerId(0);
+            int x=(int)event.getX(),y=(int)event.getY();
+            int button=mTouchscreenMap.getButtonPress(x,y);
+            if(button!=paulscode.android.mupen64plusae.input.map.TouchMap.UNMAPPED){
+                retro64DragAsset=paulscode.android.mupen64plusae.input.map.TouchMap.ASSET_NAMES.get(button);
+                if(retro64DragAsset!=null&&!retro64DragAsset.isEmpty())retro64DragFrame=mTouchscreenMap.getButtonFrame(retro64DragAsset);
+                else retro64DragAsset=null;
+            }else if(mTouchscreenMap.isInCaptureRange(mTouchscreenMap.getAnalogDisplacementOriginal(x,y))){
+                retro64DragAsset="analog";retro64DragFrame=mTouchscreenMap.getAnalogFrame();
+            }
+            if(retro64DragAsset!=null&&retro64DragFrame!=null&&!retro64DragFrame.isEmpty()){
+                retro64DragOffsetX=x-retro64DragFrame.left;retro64DragOffsetY=y-retro64DragFrame.top;
+            }else retro64DragAsset=null;
+        }else if(action==MotionEvent.ACTION_MOVE&&retro64DragAsset!=null){
+            int index=event.findPointerIndex(retro64DragPointer);
+            if(index>=0){
+                int w=mOverlay.getWidth()-retro64DragFrame.width(),h=mOverlay.getHeight()-retro64DragFrame.height();
+                if(w>0&&h>0){
+                    int x=paulscode.android.mupen64plusae.retro.ControlPlacement.percent(event.getX(index),retro64DragOffsetX,mOverlay.getWidth(),retro64DragFrame.width());
+                    int y=paulscode.android.mupen64plusae.retro.ControlPlacement.percent(event.getY(index),retro64DragOffsetY,mOverlay.getHeight(),retro64DragFrame.height());
+                    if(x<0||y<0)return true;
+                    mGamePrefs.touchscreenProfile.putInt(retro64DragAsset+"-x",x);mGamePrefs.touchscreenProfile.putInt(retro64DragAsset+"-y",y);
+                    retro64MovedAssets.add(retro64DragAsset);
+                    mTouchscreenMap.refreshButtonPosition(mGamePrefs.touchscreenProfile,retro64DragAsset);mOverlay.postInvalidate();
+                }
+            }
+        }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||
+                 (action==MotionEvent.ACTION_POINTER_UP&&event.getPointerId(event.getActionIndex())==retro64DragPointer)){
+            retro64DragAsset=null;retro64DragPointer=-1;
+        }
+        return true;
+    }
     private void retro64GameTools(){
         if(findViewById(R.id.retro64GameHeader)==null)return;
         findViewById(R.id.retro64GameVideo).setOnClickListener(v->retro64StartCapture(1));findViewById(R.id.retro64GameAudio).setOnClickListener(v->retro64StartCapture(2));
         findViewById(R.id.retro64GamePhoto).setOnClickListener(v->retro64Photo(false));findViewById(R.id.retro64GameCrop).setOnClickListener(v->retro64Photo(true));
-        findViewById(R.id.retro64GameEdit).setOnClickListener(v->startActivity(new Intent(this,paulscode.android.mupen64plusae.profile.ManageTouchscreenProfilesActivity.class)));
+        findViewById(R.id.retro64GameEdit).setOnClickListener(v->retro64ToggleControlEdit());
+        findViewById(R.id.retro64GameEditCancel).setOnClickListener(v->retro64FinishControlEdit(false));
         retro64GameAds();
         paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
         View host=findViewById(R.id.retro64GameViewport);host.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -642,6 +733,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         {
             // The touch map and overlay are needed to display frame rate and/or controls
             mTouchscreenMap = new VisibleTouchMap( this.getResources() );
+            retro64LoadControlPositions();
             mTouchscreenMap.load( mGlobalPrefs.isCustomTouchscreenSkin ? null : this,
                     mGlobalPrefs.touchscreenSkinPath, mGamePrefs.touchscreenProfile,
                     mGlobalPrefs.isTouchscreenAnimated, mGlobalPrefs.touchscreenScale, mGlobalPrefs.touchscreenTransparency );
@@ -689,6 +781,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if(retro64EditingControls){retro64FinishControlEdit(false);return;}
                 KeyEvent event = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK);
                 event.setSource(InputDevice.SOURCE_KEYBOARD);
                 onKey(mOverlay, KeyEvent.KEYCODE_BACK, event);
@@ -785,6 +878,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
 
     @Override
     public void onPause() {
+        if(retro64EditingControls)retro64FinishControlEdit(false);
         super.onPause();
         Log.i(TAG, "onPause");
         RetroAchievementsManager.setGameLoadListener(null);
@@ -821,7 +915,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         //on a shutdown
         if(!this.isChangingConfigurations() && mCoreFragment != null)
         {
-            if(mGlobalPrefs.maxAutoSaves != 0)
+            if(mGlobalPrefs.maxAutoSaves != 0 && !mIsNetplayEnabled)
             {
                 mCoreFragment.autoSaveState(false);
             }
@@ -1568,7 +1662,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         if (mCoreFragment.hasServiceStarted()) {
             mGameSurface.setSurfaceTexture(mCoreFragment.getSurfaceTexture());
 
-            if (mDrawerLayout.isDrawerOpen(GravityCompat.START) || mDrawerOpenState) {
+            if (retro64EditingControls || mDrawerLayout.isDrawerOpen(GravityCompat.START) || mDrawerOpenState) {
                 mCoreFragment.pauseEmulator();
             } else {
                 mCoreFragment.resumeEmulator();
@@ -1712,6 +1806,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public boolean onKey( View view, int keyCode, KeyEvent event )
     {
+        if(retro64EditingControls){if(keyCode==KeyEvent.KEYCODE_BACK&&event.getAction()==KeyEvent.ACTION_UP)retro64FinishControlEdit(false);return true;}
         boolean isKeyboard = (event.getSource() & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD &&
                 (event.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK;
         final boolean keyDown = event.getAction() == KeyEvent.ACTION_DOWN;
@@ -1928,7 +2023,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             //Check for touchscreen activity
             long seconds = System.currentTimeMillis() / 1000L;
 
-            if(seconds - mLastTouchTime > mGlobalPrefs.touchscreenAutoHideSeconds)
+            if(!retro64EditingControls && mGlobalPrefs.touchscreenAutoHideEnabled && seconds - mLastTouchTime > mGlobalPrefs.touchscreenAutoHideSeconds)
             {
                 mOverlay.onTouchControlsHide();
             }
@@ -1968,11 +2063,13 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
 
         mLastTouchTime = System.currentTimeMillis() / 1000L;
 
-        return mTouchscreenController.onTouch(view, motionEvent);
+        if(retro64EditingControls)return retro64DragControl(motionEvent);
+        return mTouchscreenController!=null&&mTouchscreenController.onTouch(view, motionEvent);
     }
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent motionEvent) {
+        if(retro64EditingControls)return true;
         if(mGlobalPrefs.touchscreenAutoHideEnabled)
             mOverlay.onTouchControlsHide();
 

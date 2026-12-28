@@ -219,6 +219,9 @@ public class GalleryItem
             mLoadBitMapTask = new LoadBitmapTask(activity);
         }
         
+        public void dispose(){mLoadBitMapTask.Shutdown();}
+        @Override
+        public void onViewRecycled(@NonNull ViewHolder holder){mLoadBitMapTask.cancel(holder.hashCode());super.onViewRecycled(holder);}
         @Override
         public int getItemCount()
         {
@@ -265,6 +268,7 @@ public class GalleryItem
                     GalleryActivity activity = (GalleryActivity) tempActivity;
                     tv1.setTextColor(activity.retro64CardTextColor());
                     linearLayout.setOrientation(LinearLayout.VERTICAL);
+                    linearLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT);
                     if( item.isHeading )
                     {
                         tv1.setText( item.toString().toUpperCase() );
@@ -295,7 +299,7 @@ public class GalleryItem
                         artView.setBackground(frame);artView.setClipToOutline(true);artView.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
                         //Load the real cover art in a background task
-                        mLoadBitMapTask.loadInBackGround(holder.hashCode(), item.artPath, artView);
+                        mLoadBitMapTask.loadInBackGround(holder.hashCode(), activity.retro64ArtPath(item,false), artView);
 
                         artView.getLayoutParams().width = activity.galleryWidth;
                         artView.getLayoutParams().height = (int) ( activity.galleryWidth / activity.galleryAspectRatio );

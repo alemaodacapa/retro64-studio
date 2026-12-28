@@ -66,3 +66,25 @@ python3 -m unittest discover -s ops/tests -v
 O workflow de hardening também compila os componentes de mídia com Android 35,
 testa o reamostrador WAV e valida o XML. Não substitui o build completo com NDK
 ou testes em telefone real.
+
+## Atualização visual e editor em partida
+- Início: carrossel de destaque com gesto horizontal e indicadores; grade horizontal
+  adaptável de até duas linhas, telas Jogos/Clássicos e rodapé separado do banner.
+- A arte de capa vem da biblioteca existente; pela ficha do jogo, o usuário pode
+  importar uma capa ou um banner panorâmico próprio. Arquivos ficam privados no
+  aparelho, identificados pelo MD5 da ROM. Nenhuma arte/licença de terceiros é
+  adicionada ao APK. Se não houver capa local, permanece um marcador genérico.
+- Editor retrato: pausa a partida local, arrasta apenas os controles existentes,
+  limita a posição à área do controle e salva em percentuais, por perfil e
+  orientação. Cancelar, voltar ou sair sem salvar restaura as posições anteriores.
+  Controles agrupados no skin continuam agrupados; não muda mapeamento, escala,
+  sensibilidade ou ações. A edição em rede fica desabilitada.
+- Publicidade comercial e provisória desativada nesta revisão; espaços próprios
+  preservados para ativação futura. Não houve alteração de conta AdMob.
+- Continuar usa a última ROM aberta quando ela ainda pertence à biblioteca.
+- Mini Studio: navegação inferior fixa e ícones vetoriais próprios.
+
+Aceite em aparelho: importar ROMs próprias, conferir capa/cache e banner local,
+rolar coleção com 1/6/20 ROMs, alternar tema e orientação, editar A/Z/analógico,
+cancelar e salvar, reiniciar e verificar posições, confirmar pausa/retomada,
+gravar e recuperar saves. Testar em telas pequenas e com fonte ampliada.

@@ -36,8 +36,13 @@ jobs:
           if ! php -m | grep -qi pdo_sqlite; then sudo apt-get update && sudo apt-get install -y php-sqlite3; fi
           find server/premium -name "*.php" -print0 | xargs -0 -n1 php -l
           php server/premium/tests/core_test.php
+      - name: Test controller placement geometry
+        run: |
+          mkdir -p /tmp/retro64-layout-test
+          javac -d /tmp/retro64-layout-test app/src/main/java/paulscode/android/mupen64plusae/retro/ControlPlacement.java ops/tests/java/ControlPlacementTest.java
+          java -cp /tmp/retro64-layout-test paulscode.android.mupen64plusae.retro.ControlPlacementTest
       - name: Check gallery XML
-        run: python3 -c 'import xml.etree.ElementTree as E; E.parse("app/src/main/res/layout/gallery_activity.xml")'
+        run: python3 -c 'import xml.etree.ElementTree as E; E.parse("app/src/main/res/layout/gallery_activity.xml")' 
   arm64-build:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

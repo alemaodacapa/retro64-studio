@@ -42,7 +42,12 @@ public class Retro64StudioActivity extends Activity {
     private Button button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(fg);b.setTextSize(13);b.setMinHeight(dp(46));b.setPadding(dp(5),dp(5),dp(5),dp(5));b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x3377ffaa),panel(buttonBg,accent,12),null));b.setOnClickListener(v->action.run());return b;}
     private void add(LinearLayout root,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);root.addView(v,p);}
     private void addRow(LinearLayout root,Button... buttons){LinearLayout row=new LinearLayout(this);for(Button b:buttons){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);row.addView(b,p);}add(root,row);}
-    private Button tile(String icon,String title,String detail,Runnable action){Button b=button(icon+"\n"+title+"\n"+detail,action);b.setMinHeight(dp(88));b.setGravity(android.view.Gravity.CENTER);return b;}
+    private void applyIcon(Button b,String name,int color){
+        int id=getResources().getIdentifier("retro64_icon_"+name,"drawable",getPackageName());
+        if(id!=0){android.graphics.drawable.Drawable d=getDrawable(id).mutate();d.setTint(color);b.setCompoundDrawablesWithIntrinsicBounds(null,d,null,null);b.setCompoundDrawablePadding(dp(3));}
+    }
+    private Button tile(String icon,String title,String detail,Runnable action){Button b=button(title+"\n"+detail,action);b.setMinHeight(dp(88));b.setGravity(android.view.Gravity.CENTER);applyIcon(b,icon,accent);return b;}
+    private void returnToLibrary(int mode){savePlayback();getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putInt("studio_return_mode",mode).apply();finish();}
     private void premium(){paulscode.android.mupen64plusae.retro.PremiumClient.show(this,()->{if(!isFinishing())recreate();});}
     private void unavailable(){new AlertDialog.Builder(this).setTitle("Capturar durante o jogo").setMessage("Abra um jogo em modo retrato e use os botões Vídeo, Áudio, Foto ou Recorte no cabeçalho. Após salvar, importe a captura aqui para editar.").setPositiveButton("OK",null).show();}
     @Override public void onCreate(Bundle state){
@@ -53,9 +58,13 @@ public class Retro64StudioActivity extends Activity {
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
         getWindow().getDecorView().setSystemUiVisibility(light?(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR):0);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(20));scroll.addView(root);setContentView(scroll);
-        if(Build.VERSION.SDK_INT>=30){scroll.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());root.setPadding(dp(18)+bars.left,dp(16)+bars.top,dp(18)+bars.right,dp(20)+bars.bottom);return insets;});scroll.requestApplyInsets();}else scroll.setFitsSystemWindows(true);
-        add(root,label("▣  Retro64 Mini Studio",24,fg));
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(20));scroll.addView(root);
+        LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(bg);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout footer=new LinearLayout(this);footer.setOrientation(0);footer.setPadding(dp(6),dp(3),dp(6),dp(3));shell.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        setContentView(shell);
+        if(Build.VERSION.SDK_INT>=30){shell.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());shell.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});shell.requestApplyInsets();}else shell.setFitsSystemWindows(true);
+        add(root,label("Retro64 Mini Studio",24,fg));
         LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(0);add(root,tabs);
         for(String t:new String[]{"Mídia","Gravar","Editar","Converter"}){
             Button tab=button(t,()->{});LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(45),1);tp.setMargins(dp(3),0,dp(3),0);tabs.addView(tab,tp);
@@ -76,13 +85,20 @@ public class Retro64StudioActivity extends Activity {
         addRow(mediaCard,mix,button("⏮",()->move(-1)),play,button("⏭",()->move(1)),loop);
         remove=button("Retirar",this::removeCurrent);share=button("Compartilhar",()->{if(!playlist.isEmpty())shareUri(playlist.get(index));});addRow(mediaCard,remove,share);
         LinearLayout toolsCard=new LinearLayout(this);toolsCard.setOrientation(1);add(root,toolsCard);
-        trimVideo=tile("✂","Recortar vídeo","MP4",()->edit(false,false));trimAudio=tile("♫","Recortar áudio","WAV",()->edit(true,false));extractAudio=tile("≋","Extrair áudio","WAV · 48 kHz",()->edit(true,true));
-        Button record=tile("●","Gravar tela","No jogo",this::unavailable),shot=tile("▣","Screenshot","No jogo",this::unavailable),convert=tile("▧","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
+        trimVideo=tile("studio","Recortar vídeo","MP4",()->edit(false,false));trimAudio=tile("media","Recortar áudio","WAV",()->edit(true,false));extractAudio=tile("media","Extrair áudio","WAV · 48 kHz",()->edit(true,true));
+        Button record=tile("studio","Gravar tela","No jogo",this::unavailable),shot=tile("media","Screenshot","No jogo",this::unavailable),convert=tile("media","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
         addRow(toolsCard,record,shot,extractAudio);addRow(toolsCard,trimVideo,trimAudio,convert);
         LinearLayout premiumCard=new LinearLayout(this);premiumCard.setOrientation(1);premiumCard.setPadding(dp(12),dp(8),dp(12),dp(8));premiumCard.setBackground(panel(buttonBg,accent,16));add(root,premiumCard);
         add(premiumCard,label("★  Retro64 Studio Premium",21,fg));add(premiumCard,label("Sem anúncios · Licença vitalícia",13,muted));Button pro=button(paulscode.android.mupen64plusae.retro.PremiumClient.active(this)?"Premium ativo • Gerenciar":"Desbloquear por R$ 5,00",this::premium);pro.setBackground(panel(0xffffd34c,0xfff5c431,16));pro.setTextColor(0xff251c00);add(premiumCard,pro);
-        add(root,label("MP4 começa no quadro-chave anterior. WAV em 48 kHz estéreo.",12,muted));
-        addRow(root,button("⌂ Início",this::finish),button("◐ Tema",()->{savePlayback();getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putBoolean("light",!light).apply();recreate();}),button("★ Premium",this::premium));
+        String[] navLabels={"Início","Jogos","Studio","Mídia","Premium"};
+        String[] navIcons={"home","games","studio","media","premium"};
+        Runnable[] navActions={()->returnToLibrary(0),()->returnToLibrary(1),()->scroll.smoothScrollTo(0,0),()->scroll.smoothScrollTo(0,mediaCard.getTop()),this::premium};
+        for(int n=0;n<navLabels.length;n++){
+            Button b=button(navLabels[n],navActions[n]);b.setTextSize(11);
+            if(n==2){b.setBackground(panel(accent,accent,12));b.setTextColor(light?0xffffffff:0xff052419);}
+            applyIcon(b,navIcons[n],n==4?(light?0xff765800:0xffffcf33):b.getCurrentTextColor());
+            LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,dp(56),1);np.setMargins(dp(2),0,dp(2),0);footer.addView(b,np);
+        }
         for(int i=0;i<tabs.getChildCount();i++){Button tab=(Button)tabs.getChildAt(i);final int section=i;tab.setOnClickListener(v->{for(int j=0;j<tabs.getChildCount();j++){Button b=(Button)tabs.getChildAt(j);b.setBackground(panel(j==section?accent:buttonBg,accent,20));b.setTextColor(j==section?(light?0xffffffff:0xff052419):fg);}if(section==0)scroll.smoothScrollTo(0,mediaCard.getTop());else if(section==1){scroll.smoothScrollTo(0,toolsCard.getTop());unavailable();}else if(section==2)scroll.smoothScrollTo(0,toolsCard.getTop());else pick(SELECT_IMAGE);});}Button first=(Button)tabs.getChildAt(0);first.setBackground(panel(accent,accent,20));first.setTextColor(light?0xffffffff:0xff052419);
         player.setOnPreparedListener(mp->{ready=true;int d=Math.max(1,player.getDuration());seek.setMax(d);if(resumePosition>0)player.seekTo(Math.min(resumePosition,d));if(autoPlay)player.start();});
         player.setOnCompletionListener(mp->{if(repeat){resumePosition=0;load(true);}else if(shuffle&&playlist.size()>1){int next=(index+1+new java.util.Random().nextInt(playlist.size()-1))%playlist.size();move(next-index);}else if(index+1<playlist.size())move(1);else savePlayback();});
