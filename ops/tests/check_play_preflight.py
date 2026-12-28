@@ -22,6 +22,7 @@ def check(intermediates: Path, bundle: Path):
     for path, manifest in matches:
         permissions = {x.get(ANDROID + "name"):x for x in manifest.findall("uses-permission")}
         assert "android.permission.MANAGE_EXTERNAL_STORAGE" not in permissions, str(path)
+        assert "com.android.vending.BILLING" in permissions, str(path)
         for permission in ("android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"):
             if permission in permissions:
                 assert int(permissions[permission].get(ANDROID + "maxSdkVersion", "999")) <= 29, str(path)
@@ -30,6 +31,7 @@ def check(intermediates: Path, bundle: Path):
         assert app.get(ANDROID + "requestLegacyExternalStorage") == "false", str(path)
         metadata = {x.get(ANDROID + "name"):x.get(ANDROID + "value") for x in app.findall("meta-data")}
         assert metadata.get("retro64_direct_checkout") == "false", str(path)
+        assert metadata.get("com.google.android.play.billingclient.version") == "8.3.0", str(path)
     with zipfile.ZipFile(bundle) as z:
         assert z.testzip() is None
         assert "base/manifest/AndroidManifest.xml" in z.namelist()

@@ -70,7 +70,7 @@
         android:fullBackupContent="@xml/backup_descriptor">
         <meta-data android:name="retro64_direct_checkout" android:value="${retro64DirectCheckout}" />
         <meta-data android:name="retro64_premium_host" android:value="${retro64PremiumHost}" />
-        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-2515537651988762~1115377633" />
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${retro64AdMobApplicationId}" />
 
         <service android:name="paulscode.android.mupen64plusae.retro.GameCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>
         <service android:name="paulscode.android.mupen64plusae.retro.AudioCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>

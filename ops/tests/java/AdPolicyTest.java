@@ -17,6 +17,12 @@ public final class AdPolicyTest {
                         !premium && !debug && approved,
                         "Network: premium=" + premium + ", debug=" + debug + ", approved=" + approved);
                 }
+                for (boolean approved : new boolean[]{false, true}) {
+                    check(AdPolicy.allowNetwork(premium, debug, approved, true), !premium,
+                            "Sample ads still suppressed for every Premium state");
+                    check(AdPolicy.allowNetwork(premium, debug, approved, false),
+                            !premium && !debug && approved, "Production gates preserved");
+                }
             }
         }
         check(AdPolicy.showHouse(false, true), true, "Free portrait remains eligible with AdMob off");

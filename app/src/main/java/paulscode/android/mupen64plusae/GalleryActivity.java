@@ -126,7 +126,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private RecyclerView mGridView;
     private int retro64LibraryMode = 0;
     // Release builds must not send production ad requests before launch approval.
-    private static final boolean RETRO64_PRODUCTION_ADS_ENABLED = false; // AdMob only; local house campaigns are independent
+    private static final boolean RETRO64_PRODUCTION_ADS_ENABLED = BuildConfig.RETRO64_PRODUCTION_ADS_ENABLED; // Explicit release approval only
     private boolean retro64LightMode() { return getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light", false); }
     boolean retro64ClassicMode() { return retro64LibraryMode == 2; }
     int retro64CardTextColor() { return retro64LightMode() ? 0xff162c29 : 0xfff4f8fa; }
@@ -254,7 +254,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         if(mGridView!=null&&mGridView.getPaddingBottom()!=0)
             mGridView.setPadding(mGridView.getPaddingLeft(),mGridView.getPaddingTop(),mGridView.getPaddingRight(),0);
     }
-    private boolean retro64AdsAllowed() { return paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),BuildConfig.DEBUG,RETRO64_PRODUCTION_ADS_ENABLED); }
+    private boolean retro64AdsAllowed() { return paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),BuildConfig.DEBUG,RETRO64_PRODUCTION_ADS_ENABLED,BuildConfig.RETRO64_TEST_ADS); }
 
 
     public void onRetro64MiniStudioClick(android.view.View view)
@@ -267,6 +267,13 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     }
 
     private com.google.android.gms.ads.AdView retro64Banner;
+    private com.google.android.gms.ads.nativead.NativeAd retro64Native;
+    private int retro64AdEpoch;
+    private boolean retro64AdAttempted;
+    private static final String RETRO64_BANNER_ID = "ca-app-pub-2515537651988762/5380628534";
+    private static final String RETRO64_NATIVE_ID = "ca-app-pub-2515537651988762/9072461537";
+    private static final String RETRO64_TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
+    private static final String RETRO64_TEST_NATIVE_ID = "ca-app-pub-3940256099942544/2247696110";
     private paulscode.android.mupen64plusae.retro.HouseBanner retro64House;
     private boolean retro64AdLoading;
     private boolean retro64AdsForeground;
@@ -282,6 +289,9 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             error->retro64RefreshAds(info));
     }
     private void retro64ClearBanner(){
+        retro64AdEpoch++;
+        retro64AdAttempted=false;
+        if(retro64Native!=null){retro64Native.destroy();retro64Native=null;}
         if(retro64Banner!=null){retro64Banner.destroy();retro64Banner=null;}
         if(retro64House!=null){retro64House.stop();retro64House=null;}
         retro64AdLoading=false;
@@ -290,25 +300,67 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         if(retro64House==null){android.widget.FrameLayout host=new android.widget.FrameLayout(this);slot.addView(host,new android.widget.FrameLayout.LayoutParams(-1,-1));retro64House=new paulscode.android.mupen64plusae.retro.HouseBanner(host,()->retro64RefreshAds(com.google.android.ump.UserMessagingPlatform.getConsentInformation(this)));retro64House.start();}
     }
     private boolean retro64AdEligible(){return retro64AdsForeground&&paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);}
+    private void retro64SlotHeight(android.widget.FrameLayout slot,int dp){
+        int target=Math.round(dp*getResources().getDisplayMetrics().density);
+        if(slot.getLayoutParams().height!=target){slot.getLayoutParams().height=target;slot.requestLayout();}
+    }
+    private boolean retro64CanLoad(int epoch,com.google.android.ump.ConsentInformation info){
+        return epoch==retro64AdEpoch&&!isFinishing()&&!isDestroyed()&&retro64AdEligible()&&retro64AdsAllowed()&&info.canRequestAds();
+    }
     private void retro64RefreshAds(com.google.android.ump.ConsentInformation info){
         if(isFinishing()||isDestroyed()||!retro64AdsForeground)return;
         android.widget.FrameLayout slot=findViewById(R.id.retro64BannerSlot);findViewById(R.id.retro64AdSpace).setVisibility(View.GONE);
-        if(!retro64AdEligible()){retro64ClearBanner();slot.removeAllViews();slot.setVisibility(View.GONE);retro64UpdateFooterSpacing();return;}
-        slot.setVisibility(View.VISIBLE);retro64UpdateFooterSpacing();
-        if(retro64Banner==null)retro64ShowHouse(slot);
-        if(!retro64AdsAllowed()||!info.canRequestAds()||retro64Banner!=null||retro64AdLoading)return;
-        retro64AdLoading=true;
+        View privacy=findViewById(R.id.retro64Privacy);
+        if(!retro64AdsAllowed())privacy.setVisibility(View.GONE);
+        else privacy.setVisibility(info.getPrivacyOptionsRequirementStatus()==com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED?View.VISIBLE:View.GONE);
+        if(!retro64AdEligible()){retro64ClearBanner();slot.removeAllViews();slot.setVisibility(View.GONE);retro64SlotHeight(slot,50);retro64UpdateFooterSpacing();return;}
+        if(retro64Native!=null||retro64Banner!=null){
+            if(!retro64AdsAllowed()||!info.canRequestAds()){retro64ClearBanner();slot.removeAllViews();retro64SlotHeight(slot,50);}
+            else return;
+        }
+        slot.setVisibility(View.VISIBLE);retro64UpdateFooterSpacing();retro64SlotHeight(slot,50);
+        retro64ShowHouse(slot);
+        if(!retro64AdsAllowed()||!info.canRequestAds()||retro64AdLoading||retro64AdAttempted)return;
+        retro64AdLoading=true;retro64AdAttempted=true;
+        int epoch=++retro64AdEpoch;
         com.google.android.gms.ads.MobileAds.initialize(this,status->runOnUiThread(()->{
-            retro64AdLoading=false;if(isFinishing()||isDestroyed()||!retro64AdEligible()||!retro64AdsAllowed()||!info.canRequestAds()||retro64Banner!=null)return;
-            com.google.android.gms.ads.AdView ad=new com.google.android.gms.ads.AdView(this);
-            retro64Banner=ad;ad.setAdSize(com.google.android.gms.ads.AdSize.BANNER);ad.setAdUnitId("ca-app-pub-2515537651988762/4638855525");ad.setVisibility(View.INVISIBLE);
-            slot.addView(ad,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
-            ad.setAdListener(new com.google.android.gms.ads.AdListener(){
-                @Override public void onAdLoaded(){if(retro64Banner!=ad||!retro64AdEligible())return;if(retro64House!=null){retro64House.stop();retro64House=null;}slot.removeAllViews();slot.addView(ad,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));ad.setVisibility(View.VISIBLE);}
-                @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e){if(retro64Banner!=ad)return;slot.removeView(ad);ad.destroy();retro64Banner=null;if(retro64AdEligible())retro64ShowHouse(slot);}
-            });
-            ad.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
+            if(!retro64CanLoad(epoch,info)){if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}
+            String unit=BuildConfig.RETRO64_TEST_ADS?RETRO64_TEST_NATIVE_ID:RETRO64_NATIVE_ID;
+            try{
+                new com.google.android.gms.ads.AdLoader.Builder(this,unit)
+                    .forNativeAd(ad->runOnUiThread(()->{
+                        if(!retro64CanLoad(epoch,info)){ad.destroy();if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}
+                        try{
+                            android.view.View nativeView=paulscode.android.mupen64plusae.retro.NativeAdCard.create(this,ad);
+                            if(retro64House!=null){retro64House.stop();retro64House=null;}
+                            slot.removeAllViews();retro64SlotHeight(slot,150);slot.addView(nativeView,new android.widget.FrameLayout.LayoutParams(-1,-1));
+                            retro64Native=ad;retro64AdLoading=false;
+                        }catch(RuntimeException invalid){ad.destroy();retro64LoadBanner(slot,epoch,info);}
+                    }))
+                    .withAdListener(new com.google.android.gms.ads.AdListener(){
+                        @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError error){
+                            runOnUiThread(()->retro64LoadBanner(slot,epoch,info));
+                        }
+                    }).build().loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
+            }catch(RuntimeException unavailable){retro64LoadBanner(slot,epoch,info);}
         }));
+    }
+    private void retro64LoadBanner(android.widget.FrameLayout slot,int epoch,com.google.android.ump.ConsentInformation info){
+        if(!retro64CanLoad(epoch,info)){if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}
+        if(retro64Banner!=null||retro64Native!=null)return;
+        retro64SlotHeight(slot,50);
+        retro64ShowHouse(slot);
+        com.google.android.gms.ads.AdView ad=new com.google.android.gms.ads.AdView(this);
+        retro64Banner=ad;ad.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
+        ad.setAdUnitId(BuildConfig.RETRO64_TEST_ADS?RETRO64_TEST_BANNER_ID:RETRO64_BANNER_ID);
+        ad.setVisibility(View.INVISIBLE);
+        slot.addView(ad,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
+        ad.setAdListener(new com.google.android.gms.ads.AdListener(){
+            @Override public void onAdLoaded(){if(retro64Banner!=ad||!retro64CanLoad(epoch,info))return;retro64AdLoading=false;if(retro64House!=null){retro64House.stop();retro64House=null;}slot.removeAllViews();slot.addView(ad,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));ad.setVisibility(View.VISIBLE);}
+            @Override public void onAdFailedToLoad(com.google.android.gms.ads.LoadAdError e){if(retro64Banner!=ad)return;slot.removeView(ad);ad.destroy();retro64Banner=null;retro64AdLoading=false;if(retro64AdEligible())retro64ShowHouse(slot);}
+        });
+        try{ad.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());}
+        catch(RuntimeException unavailable){slot.removeView(ad);ad.destroy();retro64Banner=null;retro64AdLoading=false;}
     }
     @Override protected void onDestroy(){retro64ClearBanner();if(mGridView!=null&&mGridView.getAdapter() instanceof GalleryItem.Adapter)((GalleryItem.Adapter)mGridView.getAdapter()).dispose();super.onDestroy();}
 

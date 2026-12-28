@@ -28,7 +28,8 @@ public final class PremiumClient {
         return "hubplayer.com.br".equals(host)?"https://hubplayer.com.br/?p=retro64_api&action=":"https://"+host+"/retro64/api/premium/index.php?action=";
     }
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("retro64_premium_v2",Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);}
-    public static boolean active(Context c){return prefs(c).getBoolean("verified_premium",false);}
+    public static boolean active(Context c){return prefs(c).getBoolean("verified_premium",false)||PlayPremium.active(c);}
+    public static boolean play(){return PlayPremium.available();}
     public static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
     private static String code(Context c){return prefs(c).getString("recovery","");}
     private static String ensureCode(Context c){String old=code(c);if(!old.isEmpty())return old;byte[] b=new byte[32];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));String key=s.toString();prefs(c).edit().putString("recovery",key).commit();return key;}
@@ -70,7 +71,7 @@ public final class PremiumClient {
         if(result.has("premium")&&result.optBoolean("live_mode",false)&&result.optBoolean("known",true))prefs(a).edit().putBoolean("verified_premium",result.optBoolean("premium",false)).apply();
         else if(result.has("known")&&!result.optBoolean("known")&&!active(a))prefs(a).edit().putBoolean("verified_premium",false).apply();
     }
-    public static void refresh(Activity a,Runnable changed){String key=code(a);if(key.isEmpty())return;new Thread(()->{try{JSONObject result=request(a,"status",key);a.runOnUiThread(()->{if(!alive(a))return;verified(a,key,result);changed.run();});}catch(Exception ignored){/* preserve last verified offline entitlement */}},"Retro64-license").start();}
+    public static void refresh(Activity a,Runnable changed){if(play())PlayPremium.refresh(a,changed);String key=code(a);if(key.isEmpty())return;new Thread(()->{try{JSONObject result=request(a,"status",key);a.runOnUiThread(()->{if(!alive(a))return;verified(a,key,result);changed.run();});}catch(Exception ignored){/* preserve last verified offline entitlement */}},"Retro64-license").start();}
     private static void showPix(Activity a,String key,JSONObject result,Runnable changed){
         String payload=result.optString("pix_payload"),txid=result.optString("pix_txid");
         if(!result.optBoolean("live_mode")||result.optInt("price_cents")!=500||!result.optString("pix_key").equals("atendimento@monetizabrasil.com.br")||!txid.matches("[A-Z0-9]{1,25}")||payload.length()>1000||!payload.startsWith("000201")||!payload.contains("54045.00")||!payload.contains("atendimento@monetizabrasil.com.br")){
@@ -119,6 +120,7 @@ public final class PremiumClient {
         }).show();
     }
     public static void show(Activity a,Runnable changed){
+        if(play()){PlayPremium.show(a,changed);return;}
         if(!direct(a)){
             new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setMessage("Compras ainda não disponíveis nesta versão.").setPositiveButton("Fechar",null).show();
             return;

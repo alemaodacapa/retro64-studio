@@ -105,6 +105,12 @@ jobs:
               if t != s:
                   p.write_text(t)
           PY
+      - name: Test receipt signature and ad gates without payments
+        run: |
+          mkdir -p /tmp/retro64-monetization-tests
+          javac -d /tmp/retro64-monetization-tests app/src/play/java/paulscode/android/mupen64plusae/retro/PlayReceiptSignature.java app/src/main/java/paulscode/android/mupen64plusae/retro/AdPolicy.java ops/tests/java/PlayReceiptSignatureTest.java ops/tests/java/AdPolicyTest.java
+          java -cp /tmp/retro64-monetization-tests paulscode.android.mupen64plusae.retro.PlayReceiptSignatureTest
+          java -cp /tmp/retro64-monetization-tests paulscode.android.mupen64plusae.retro.AdPolicyTest
       - name: Compile unsigned Play AAB
         run: |
           ./gradlew :app:bundleRelease -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PremiumHost=hubplayer.com.br --stacktrace
@@ -118,6 +124,9 @@ jobs:
           python3 ops/tests/check_play_preflight.py app/build/intermediates "$artifact"
           cp "$artifact" dist-play/Retro64-Studio-PLAY-PREFLIGHT-UNSIGNED.aab
           (cd dist-play && sha256sum *.aab > SHA256SUMS.txt)
+      - name: Compile direct APK Java code with sample-ad configuration
+        run: |
+          ./gradlew :app:compileDebugJavaWithJavac -Pretro64TestAds=true --stacktrace
       - uses: actions/upload-artifact@v7
         with:
           name: Retro64-PLAY-PREFLIGHT-UNSIGNED

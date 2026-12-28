@@ -33,7 +33,7 @@ public class Retro64StudioActivity extends Activity {
     private VideoView player;
     private SeekBar seek;
     private TextView clock,status;
-    private Button play,remove,share,trimVideo,trimAudio,extractAudio;
+    private Button play,remove,share,trimVideo,trimAudio,extractAudio,premiumButton;
     private Spinner selector;
     private boolean updatingSelector;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -48,7 +48,14 @@ public class Retro64StudioActivity extends Activity {
     }
     private Button tile(String icon,String title,String detail,Runnable action){Button b=button(title+"\n"+detail,action);b.setMinHeight(dp(88));b.setGravity(android.view.Gravity.CENTER);applyIcon(b,icon,accent);return b;}
     private void returnToLibrary(int mode){savePlayback();getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putInt("studio_return_mode",mode).apply();finish();}
-    private void premium(){paulscode.android.mupen64plusae.retro.PremiumClient.show(this,()->{if(!isFinishing())recreate();});}
+    private void premium(){paulscode.android.mupen64plusae.retro.PremiumClient.show(this,this::updatePremiumButton);}
+    private void updatePremiumButton(){
+        if(premiumButton==null||isFinishing()||isDestroyed())return;
+        premiumButton.setText(paulscode.android.mupen64plusae.retro.PremiumClient.active(this)?"Premium ativo • Gerenciar":
+            paulscode.android.mupen64plusae.retro.PremiumClient.play()?"Comprar pelo Google Play":
+            paulscode.android.mupen64plusae.retro.PremiumClient.direct(this)?"Desbloquear por R$ 5,00":"Sobre Premium");
+    }
+    @Override protected void onResume(){super.onResume();updatePremiumButton();paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::updatePremiumButton);}
     private void unavailable(){new AlertDialog.Builder(this).setTitle("Capturar durante o jogo").setMessage("Abra um jogo em modo retrato e use os botões Vídeo, Áudio, Foto ou Recorte no cabeçalho. Após salvar, importe a captura aqui para editar.").setPositiveButton("OK",null).show();}
     @Override public void onCreate(Bundle state){
         prefs=getSharedPreferences("retro64_studio_local",MODE_PRIVATE);light=getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light",false);
@@ -89,7 +96,9 @@ public class Retro64StudioActivity extends Activity {
         Button record=tile("studio","Gravar tela","No jogo",this::unavailable),shot=tile("media","Screenshot","No jogo",this::unavailable),convert=tile("media","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
         addRow(toolsCard,record,shot,extractAudio);addRow(toolsCard,trimVideo,trimAudio,convert);
         LinearLayout premiumCard=new LinearLayout(this);premiumCard.setOrientation(1);premiumCard.setPadding(dp(12),dp(8),dp(12),dp(8));premiumCard.setBackground(panel(buttonBg,accent,16));add(root,premiumCard);
-        add(premiumCard,label("★  Retro64 Studio Premium",21,fg));boolean directPremium=paulscode.android.mupen64plusae.retro.PremiumClient.direct(this);add(premiumCard,label(directPremium?"Sem anúncios · Licença vitalícia":"Compras ainda não disponíveis nesta versão",13,muted));Button pro=button(directPremium?(paulscode.android.mupen64plusae.retro.PremiumClient.active(this)?"Premium ativo • Gerenciar":"Desbloquear por R$ 5,00"):"Sobre Premium",this::premium);pro.setBackground(panel(0xffffd34c,0xfff5c431,16));pro.setTextColor(0xff251c00);add(premiumCard,pro);
+        add(premiumCard,label("★  Retro64 Studio Premium",21,fg));
+        add(premiumCard,label("Sem anúncios · Pagamento único",13,muted));
+        premiumButton=button("Sobre Premium",this::premium);premiumButton.setBackground(panel(0xffffd34c,0xfff5c431,16));premiumButton.setTextColor(0xff251c00);add(premiumCard,premiumButton);updatePremiumButton();
         String[] navLabels={"Início","Jogos","Studio","Mídia","Premium"};
         String[] navIcons={"home","games","studio","media","premium"};
         Runnable[] navActions={()->returnToLibrary(0),()->returnToLibrary(1),()->scroll.smoothScrollTo(0,0),()->scroll.smoothScrollTo(0,mediaCard.getTop()),this::premium};
