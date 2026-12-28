@@ -52,6 +52,7 @@ public class Retro64StudioActivity extends Activity {
     private void updatePremiumButton(){
         if(premiumButton==null||isFinishing()||isDestroyed())return;
         premiumButton.setText(paulscode.android.mupen64plusae.retro.PremiumClient.active(this)?"Premium ativo • Gerenciar":
+            paulscode.android.mupen64plusae.retro.PremiumClient.qa(this)?"Simular Premium (QA)":
             paulscode.android.mupen64plusae.retro.PremiumClient.play()?"Comprar pelo Google Play":
             paulscode.android.mupen64plusae.retro.PremiumClient.direct(this)?"Desbloquear por R$ 5,00":"Sobre Premium");
     }
@@ -97,7 +98,7 @@ public class Retro64StudioActivity extends Activity {
         addRow(toolsCard,record,shot,extractAudio);addRow(toolsCard,trimVideo,trimAudio,convert);
         LinearLayout premiumCard=new LinearLayout(this);premiumCard.setOrientation(1);premiumCard.setPadding(dp(12),dp(8),dp(12),dp(8));premiumCard.setBackground(panel(buttonBg,accent,16));add(root,premiumCard);
         add(premiumCard,label("★  Retro64 Studio Premium",21,fg));
-        add(premiumCard,label("Sem anúncios · Pagamento único",13,muted));
+        add(premiumCard,label(paulscode.android.mupen64plusae.retro.PremiumClient.qa(this)?"Homologação · Sem cobrança real":"Sem anúncios · Pagamento único",13,muted));
         premiumButton=button("Sobre Premium",this::premium);premiumButton.setBackground(panel(0xffffd34c,0xfff5c431,16));premiumButton.setTextColor(0xff251c00);add(premiumCard,premiumButton);updatePremiumButton();
         String[] navLabels={"Início","Jogos","Studio","Mídia","Premium"};
         String[] navIcons={"home","games","studio","media","premium"};

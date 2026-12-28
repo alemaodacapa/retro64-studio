@@ -69,6 +69,7 @@
         tools:ignore="UnusedAttribute"
         android:fullBackupContent="@xml/backup_descriptor">
         <meta-data android:name="retro64_direct_checkout" android:value="${retro64DirectCheckout}" />
+        <meta-data android:name="retro64_qa_mode" android:value="${retro64QaMode}" />
         <meta-data android:name="retro64_premium_host" android:value="${retro64PremiumHost}" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${retro64AdMobApplicationId}" />
 

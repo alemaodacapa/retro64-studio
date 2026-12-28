@@ -1,0 +1,73 @@
+name: Build isolated monetization QA APK
+on:
+  push:
+    branches: [monetization-preview-qa]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK and native tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Reject unsafe QA configuration
+        shell: bash
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew tasks -Pretro64MonetizationQa=true >/tmp/qa-guard.log 2>&1
+          result=$?
+          set -e
+          test "$result" -ne 0
+          grep -F 'Monetization QA requires sample ads, no Play or real ads, and .monetizationpreview package' /tmp/qa-guard.log
+      - name: Restrict ABI to ARM64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if not f or not Path(f).is_file():
+                  continue
+              p=Path(f)
+              s=p.read_text()
+              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "arm64-v8a"',s)
+              if s!=t: p.write_text(t)
+          PY
+      - name: Assemble debug QA APK (sample ads, simulation only)
+        run: |
+          ./gradlew :app:assembleDebug -Pretro64MonetizationQa=true -Pretro64TestAds=true -Pretro64PreviewSuffix=.monetizationpreview --stacktrace
+      - name: Verify APK identity, no purchase routes, signature, and 16K alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          python3 ops/tests/check_monetization_qa.py app/build/intermediates "$apk"
+          mkdir -p dist-qa
+          final=dist-qa/Retro64-Studio-Monetization-QA-ARM64.apk
+          cp "$apk" "$final"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$final" > dist-qa/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$final"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$final" > dist-qa/APK-INFO.txt
+          grep -F "name='br.com.hubplayer.retro64studio.monetizationpreview'" dist-qa/APK-INFO.txt
+          grep -F "application-debuggable" dist-qa/APK-INFO.txt
+          grep -F "native-code: 'arm64-v8a'" dist-qa/APK-INFO.txt
+          (cd dist-qa && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Retro64-Monetization-QA-ARM64
+          path: dist-qa/
+          retention-days: 21

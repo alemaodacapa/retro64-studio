@@ -7,6 +7,10 @@ def playDistribution = project.findProperty("retro64PlayDistribution") == "true"
 def playPreflight = project.findProperty("retro64PlayPreflight") == "true"
 def productionAds = project.findProperty("retro64ProductionAdsEnabled") == "true"
 def testAds = project.findProperty("retro64TestAds") == "true"
+def qaPreview = project.findProperty("retro64MonetizationQa") == "true"
+if (qaPreview && (!testAds || playDistribution || productionAds || project.findProperty("retro64PreviewSuffix") != ".monetizationpreview")) {
+    throw new GradleException("Monetization QA requires sample ads, no Play or real ads, and .monetizationpreview package")
+}
 if (testAds && productionAds) throw new GradleException("Test ads and production ads cannot both be enabled")
 if (playPreflight && productionAds) throw new GradleException("Unsigned preflight must not request live ads")
 if (playPreflight && !playDistribution) {
@@ -52,7 +56,8 @@ android {
             throw new GradleException("Unsupported Retro64 Premium host")
         }
         manifestPlaceholders = [
-            retro64DirectCheckout: (!playDistribution).toString(),
+            retro64DirectCheckout: (!playDistribution && !qaPreview).toString(),
+            retro64QaMode: qaPreview.toString(),
             retro64PremiumHost: premiumHost,
             retro64AdMobApplicationId: testAds ? "ca-app-pub-3940256099942544~3347511713" : "ca-app-pub-2515537651988762~1115377633"
         ]
@@ -66,6 +71,9 @@ android {
     }
     sourceSets {
         main.java.srcDir(playDistribution ? 'src/play/java' : 'src/direct/java')
+    }
+    if (qaPreview) {
+        sourceSets { debug { manifest.srcFile 'src/qa/AndroidManifest.xml' } }
     }
     if (playDistribution) {
         // Overlay applies only to builds explicitly requested as Play.
@@ -137,6 +145,9 @@ android {
 }
 
 androidComponents {
+    beforeVariants(selector().withBuildType("release")) { builder ->
+        if (qaPreview) builder.enable = false
+    }
     onVariants(selector().all()) { variant ->
         variant.outputs.each { output ->
             output.outputFileName.set("Mupen64PlusAE-${variant.buildType}.apk")
