@@ -508,7 +508,10 @@ public class GamePrefs
                 scaling.equals("default") ? globalPrefs.displayScaling : GlobalPrefs.DisplayScaling.getScaling(scaling);
 
         //Angrylion only supports 640x480
-        verticalRenderResolution = videoPluginLib == AppData.VideoPlugin.ANGRYLION ? 480 : getSafeInt( mPreferences, DISPLAY_RESOLUTION, -1 );
+        int requestedResolution=getSafeInt(mPreferences,DISPLAY_RESOLUTION,-1);
+        verticalRenderResolution = videoPluginLib == AppData.VideoPlugin.ANGRYLION ? 480 :
+            (videoPluginLib == AppData.VideoPlugin.GLIDEN64 && context instanceof paulscode.android.mupen64plusae.game.GameActivity
+                ? paulscode.android.mupen64plusae.retro.AdaptiveTuner.choose(context,romMd5,requestedResolution) : requestedResolution);
 
         useDefaultZoom = mPreferences.getBoolean( "useDefaultZoom", true );
         videoSurfaceZoom = useDefaultZoom ? mGlobalPrefs.videoSurfaceZoom :
@@ -979,3 +982,4 @@ public class GamePrefs
         mPreferences.edit().putInt( CURRENT_SLOT, slot ).apply();
     }
 }
+

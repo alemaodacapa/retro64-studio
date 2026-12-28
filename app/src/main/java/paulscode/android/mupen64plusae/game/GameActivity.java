@@ -163,6 +163,87 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
 
     // Leaderboard tracker views keyed by tracker ID (bottom-right)
     private final android.util.SparseArray<TextView> mLeaderboardTrackers = new android.util.SparseArray<>();
+    private paulscode.android.mupen64plusae.retro.HouseBanner retro64GameHouse;
+    private final android.os.Handler retro64CaptureClock=new android.os.Handler(android.os.Looper.getMainLooper());
+    private int retro64CaptureMode;
+    private int retro64LowFpsSamples;
+    private boolean retro64Recovery;
+    private static final int RETRO64_PROJECTION=6411, RETRO64_AUDIO_PERMISSION=6412;
+    private final Runnable retro64Tick=new Runnable(){public void run(){
+        View counter=findViewById(R.id.retro64GameCounter);if(counter==null)return;
+        long v=paulscode.android.mupen64plusae.retro.GameCaptureService.started,a=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
+        ((android.widget.Button)findViewById(R.id.retro64GameVideo)).setText(v>0?"■ Vídeo":"● Vídeo");
+        ((android.widget.Button)findViewById(R.id.retro64GameAudio)).setText(a>0?"■ Áudio":"● Áudio");
+        long started=Math.max(v,a);counter.setVisibility(started>0?View.VISIBLE:View.GONE);
+        if(started>0){long sec=(android.os.SystemClock.elapsedRealtime()-started)/1000;((android.widget.TextView)counter).setText(String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60));}
+        retro64CaptureClock.postDelayed(this,500);
+    }};
+    private void retro64GameAds(){
+        android.widget.FrameLayout slot=findViewById(R.id.retro64GameBanner);if(slot==null)return;
+        boolean eligible=!paulscode.android.mupen64plusae.retro.PremiumClient.active(this);
+        if(!eligible){if(retro64GameHouse!=null)retro64GameHouse.stop();retro64GameHouse=null;slot.setVisibility(View.GONE);return;}
+        slot.setVisibility(View.VISIBLE);if(retro64GameHouse==null){retro64GameHouse=new paulscode.android.mupen64plusae.retro.HouseBanner(slot);retro64GameHouse.start();}
+    }
+    private void retro64StartCapture(int mode){
+        if(android.os.Build.VERSION.SDK_INT<29){android.widget.Toast.makeText(this,"Captura interna exige Android 10+",0).show();return;}
+        long video=paulscode.android.mupen64plusae.retro.GameCaptureService.started,audio=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
+        if(video>0||audio>0){
+            if(video>0)startService(new Intent(this,paulscode.android.mupen64plusae.retro.GameCaptureService.class).setAction(paulscode.android.mupen64plusae.retro.GameCaptureService.STOP));
+            if(audio>0)startService(new Intent(this,paulscode.android.mupen64plusae.retro.AudioCaptureService.class).setAction("STOP"));
+            return;
+        }
+        retro64CaptureMode=mode;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},RETRO64_AUDIO_PERMISSION);return;}
+        retro64Projection();
+    }
+    private void retro64Projection(){
+        try{android.media.projection.MediaProjectionManager m=getSystemService(android.media.projection.MediaProjectionManager.class);startActivityForResult(m.createScreenCaptureIntent(),RETRO64_PROJECTION);}catch(Exception e){android.widget.Toast.makeText(this,"Captura indisponível",0).show();}
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);if(code==RETRO64_AUDIO_PERMISSION&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)retro64Projection();
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);if(code!=RETRO64_PROJECTION||result!=RESULT_OK||data==null)return;
+        Intent service=new Intent(this,retro64CaptureMode==2?paulscode.android.mupen64plusae.retro.AudioCaptureService.class:paulscode.android.mupen64plusae.retro.GameCaptureService.class);
+        android.util.DisplayMetrics dm=new android.util.DisplayMetrics();getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+        service.putExtra("result",result).putExtra("data",data).putExtra("width",dm.widthPixels).putExtra("height",dm.heightPixels).putExtra("density",dm.densityDpi);
+        try{startForegroundService(service);}catch(Exception e){android.widget.Toast.makeText(this,"Não foi possível iniciar captura",0).show();}
+    }
+    private void retro64Photo(boolean crop){
+        if(android.os.Build.VERSION.SDK_INT<29||mGameSurface.getWidth()<1||mGameSurface.getHeight()<1)return;
+        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(mGameSurface.getWidth(),mGameSurface.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+        android.view.PixelCopy.request(mGameSurface,bitmap,result->{
+            if(result!=android.view.PixelCopy.SUCCESS){bitmap.recycle();android.widget.Toast.makeText(this,"A tela ainda não está disponível",0).show();return;}
+            new Thread(()->{
+                android.net.Uri uri=null;try{android.content.ContentValues v=new android.content.ContentValues();v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,"Retro64-"+System.currentTimeMillis()+".png");v.put(android.provider.MediaStore.Images.Media.MIME_TYPE,"image/png");v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,"Pictures/Retro64");v.put(android.provider.MediaStore.Images.Media.IS_PENDING,1);
+                    uri=getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);if(uri==null)throw new java.io.IOException();
+                    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri)){if(out==null||!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new java.io.IOException();}
+                    v.clear();v.put(android.provider.MediaStore.Images.Media.IS_PENDING,0);getContentResolver().update(uri,v,null,null);final android.net.Uri saved=uri;
+                    runOnUiThread(()->{if(!isFinishing()){android.widget.Toast.makeText(this,"Imagem salva em Pictures/Retro64",0).show();if(crop)paulscode.android.mupen64plusae.retro.ImageStudio.open(this,saved);}});
+                }catch(Exception e){if(uri!=null)getContentResolver().delete(uri,null,null);runOnUiThread(()->android.widget.Toast.makeText(this,"Falha ao salvar imagem",0).show());}finally{bitmap.recycle();}
+            },"Retro64-photo").start();
+        },retro64CaptureClock);
+    }
+    private void retro64FitSurface(FrameLayout.LayoutParams p){
+        View host=findViewById(R.id.retro64GameViewport);if(host==null||host.getWidth()<1||host.getHeight()<1)return;
+        float factor=Math.min(1f,Math.min((float)host.getWidth()/Math.max(1,p.width),(float)host.getHeight()/Math.max(1,p.height)));
+        p.width=Math.max(1,Math.round(p.width*factor));p.height=Math.max(1,Math.round(p.height*factor));p.gravity=Gravity.CENTER;
+    }
+    private void retro64GameTools(){
+        if(findViewById(R.id.retro64GameHeader)==null)return;
+        findViewById(R.id.retro64GameVideo).setOnClickListener(v->retro64StartCapture(1));findViewById(R.id.retro64GameAudio).setOnClickListener(v->retro64StartCapture(2));
+        findViewById(R.id.retro64GamePhoto).setOnClickListener(v->retro64Photo(false));findViewById(R.id.retro64GameCrop).setOnClickListener(v->retro64Photo(true));
+        findViewById(R.id.retro64GameEdit).setOnClickListener(v->ActivityHelper.startManageTouchscreenProfilesActivity(this));
+        retro64GameAds();
+        paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
+        View host=findViewById(R.id.retro64GameViewport);host.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l==or-ol&&b-t==ob-ot)return;
+            DisplayResolutionData data=new DisplayResolutionData(mGlobalPrefs,this,mDrawerLayout,mGamePrefs.displayScaling);
+            FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)mGameSurface.getLayoutParams();p.width=Math.round(data.getSurfaceResolutionWidth()*mGamePrefs.videoSurfaceZoom/100f);p.height=Math.round(data.getSurfaceResolutionHeight()*mGamePrefs.videoSurfaceZoom/100f);retro64FitSurface(p);mGameSurface.setLayoutParams(p);
+        });
+        retro64CaptureClock.post(retro64Tick);
+        if(retro64Recovery)android.widget.Toast.makeText(this,"Otimização: iniciando em perfil gráfico seguro",android.widget.Toast.LENGTH_LONG).show();
+    }
     private LinearLayout mTrackerContainer;
 
     // Challenge indicator views keyed by achievement ID (top-right) — ImageViews
@@ -361,8 +442,10 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             this.setVolumeControlStream(AudioManager.STREAM_MUSIC);
         }
 
+        retro64Recovery=paulscode.android.mupen64plusae.retro.AdaptiveTuner.recovering(this,mRomMd5);
         mGamePrefs = new GamePrefs( this, mRomMd5, mRomCrc, mRomHeaderName, mRomGoodName,
             CountryCode.getCountryCode(mRomCountryCode).toString(), mAppData, mGlobalPrefs );
+        if(savedInstanceState==null)paulscode.android.mupen64plusae.retro.AdaptiveTuner.begin(this,mRomMd5);
 
         final Window window = this.getWindow();
 
@@ -382,6 +465,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         mFpsOverlay = findViewById(R.id.fpsOverlay);
         mDrawerLayout = findViewById(R.id.drawerLayout);
         mGameSidebar = findViewById(R.id.gameSidebar);
+        retro64GameTools();
 
         // Container for leaderboard tracker overlays — bottom-right corner
         mTrackerContainer = new LinearLayout(this);
@@ -478,6 +562,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             // is less than the game render height
             params.gravity |= Gravity.CENTER_VERTICAL;
         }
+        retro64FitSurface(params);
         mGameSurface.setLayoutParams( params );
 
         mGameSurface.getHolder().setFixedSize(mDisplayResolutionData.getResolutionWidth(mGamePrefs.verticalRenderResolution)*mGlobalPrefs.shaderScaleFactor,
@@ -493,6 +578,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
                 newParams.width = Math.round ( resolutionData.getSurfaceResolutionWidth() * ( mGamePrefs.videoSurfaceZoom / 100.f ) );
                 newParams.height = Math.round ( resolutionData.getSurfaceResolutionHeight() * ( mGamePrefs.videoSurfaceZoom / 100.f ) );
                 newParams.gravity = Gravity.CENTER_HORIZONTAL | (v.getHeight() >= v.getWidth() ? Gravity.TOP : Gravity.CENTER_VERTICAL);
+                retro64FitSurface(newParams);
                 mGameSurface.setLayoutParams( newParams );
             }
         });
@@ -613,6 +699,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onFpsChanged(int newValue)
     {
+        if(mGamePrefs!=null&&newValue>0&&newValue<18){if(++retro64LowFpsSamples>=5){paulscode.android.mupen64plusae.retro.AdaptiveTuner.observe(this,mRomMd5,mGamePrefs.verticalRenderResolution,newValue);retro64LowFpsSamples=0;}}else retro64LowFpsSamples=0;
         if(mGlobalPrefs.isFpsEnabled && mFpsOverlay != null && mCoreFragment != null)
         {
             float shaderFps = mGameSurface.getFps();
@@ -753,6 +840,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onDestroy()
     {
+        retro64CaptureClock.removeCallbacksAndMessages(null);if(retro64GameHouse!=null)retro64GameHouse.stop();
         Log.i( TAG, "onDestroy" );
 
         super.onDestroy();
@@ -871,7 +959,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onExitFinished()
     {
-        finishAndRemoveTask();
+        finish();
     }
 
     @Override
@@ -1515,8 +1603,9 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onCoreServiceStarted()
     {
         Log.i(TAG, "onCoreServiceStarted");
-
         if(mCoreFragment == null) return;
+        paulscode.android.mupen64plusae.retro.AdaptiveTuner.ready(this,mRomMd5);
+        runOnUiThread(()->{View progress=findViewById(R.id.retro64GameProgress);if(progress!=null)progress.setVisibility(View.GONE);});
 
         Vibrator vibrator;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -1972,3 +2061,4 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         }
     }
 }
+

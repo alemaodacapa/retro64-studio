@@ -23,6 +23,8 @@
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
@@ -50,6 +52,7 @@
         android:name="paulscode.android.mupen64plusae.AppMupen64Plus"
         android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="false"
+        android:allowAudioPlaybackCapture="true"
         android:isGame="true"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
@@ -65,8 +68,11 @@
         android:hasFragileUserData="true"
         tools:ignore="UnusedAttribute"
         android:fullBackupContent="@xml/backup_descriptor">
+        <meta-data android:name="retro64_direct_checkout" android:value="${retro64DirectCheckout}" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-2515537651988762~1115377633" />
 
+        <service android:name="paulscode.android.mupen64plusae.retro.GameCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>
+        <service android:name="paulscode.android.mupen64plusae.retro.AudioCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>
         <activity android:name="paulscode.android.mupen64plusae.Retro64StudioActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name="paulscode.android.mupen64plusae.SplashActivity"
@@ -445,3 +451,4 @@
     </application>
 
 </manifest>
+

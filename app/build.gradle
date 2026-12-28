@@ -10,6 +10,8 @@ android {
 
     defaultConfig {
         applicationId = "br.com.fitowaylabs.retro64studio"
+        // Direct APK and Play build are separate distribution channels.
+        manifestPlaceholders = [retro64DirectCheckout: (project.findProperty("retro64PlayDistribution") != "true").toString()]
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
         }
@@ -135,4 +137,5 @@ dependencies {
     implementation project(':mupen64plus-video-parallel')
     implementation project(':mupen64plus-core')
 }
+
 

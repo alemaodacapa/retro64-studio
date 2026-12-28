@@ -43,8 +43,8 @@ public class Retro64StudioActivity extends Activity {
     private void add(LinearLayout root,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);root.addView(v,p);}
     private void addRow(LinearLayout root,Button... buttons){LinearLayout row=new LinearLayout(this);for(Button b:buttons){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);row.addView(b,p);}add(root,row);}
     private Button tile(String icon,String title,String detail,Runnable action){Button b=button(icon+"\n"+title+"\n"+detail,action);b.setMinHeight(dp(88));b.setGravity(android.view.Gravity.CENTER);return b;}
-    private void premium(){new AlertDialog.Builder(this).setTitle("Retro64 Studio Premium").setMessage("Licença vitalícia planejada: R$ 5,00. Compras ainda desativadas durante os testes.").setPositiveButton("Fechar",null).show();}
-    private void unavailable(){toast("Gravação e captura do jogo estão em desenvolvimento.");}
+    private void premium(){paulscode.android.mupen64plusae.retro.PremiumClient.show(this,()->{if(!isFinishing())recreate();});}
+    private void unavailable(){new AlertDialog.Builder(this).setTitle("Capturar durante o jogo").setMessage("Abra um jogo em modo retrato e use os botões Vídeo, Áudio, Foto ou Recorte no cabeçalho. Após salvar, importe a captura aqui para editar.").setPositiveButton("OK",null).show();}
     @Override public void onCreate(Bundle state){
         prefs=getSharedPreferences("retro64_studio_local",MODE_PRIVATE);light=getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light",false);
         setTheme(light?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
@@ -77,10 +77,10 @@ public class Retro64StudioActivity extends Activity {
         remove=button("Retirar",this::removeCurrent);share=button("Compartilhar",()->{if(!playlist.isEmpty())shareUri(playlist.get(index));});addRow(mediaCard,remove,share);
         LinearLayout toolsCard=new LinearLayout(this);toolsCard.setOrientation(1);add(root,toolsCard);
         trimVideo=tile("✂","Recortar vídeo","MP4",()->edit(false,false));trimAudio=tile("♫","Recortar áudio","WAV",()->edit(true,false));extractAudio=tile("≋","Extrair áudio","WAV · 48 kHz",()->edit(true,true));
-        Button record=tile("●","Gravar tela","Em breve",this::unavailable),shot=tile("▣","Screenshot","Em breve",this::unavailable),convert=tile("▧","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
+        Button record=tile("●","Gravar tela","No jogo",this::unavailable),shot=tile("▣","Screenshot","No jogo",this::unavailable),convert=tile("▧","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
         addRow(toolsCard,record,shot,extractAudio);addRow(toolsCard,trimVideo,trimAudio,convert);
         LinearLayout premiumCard=new LinearLayout(this);premiumCard.setOrientation(1);premiumCard.setPadding(dp(12),dp(8),dp(12),dp(8));premiumCard.setBackground(panel(buttonBg,accent,16));add(root,premiumCard);
-        add(premiumCard,label("★  Retro64 Studio Premium",21,fg));add(premiumCard,label("Sem anúncios · Licença vitalícia (planejada)",13,muted));Button pro=button("Desbloquear por R$ 5,00 · Em breve",this::premium);pro.setBackground(panel(0xffffd34c,0xfff5c431,16));pro.setTextColor(0xff251c00);add(premiumCard,pro);
+        add(premiumCard,label("★  Retro64 Studio Premium",21,fg));add(premiumCard,label("Sem anúncios · Licença vitalícia",13,muted));Button pro=button(paulscode.android.mupen64plusae.retro.PremiumClient.active(this)?"Premium ativo • Gerenciar":"Desbloquear por R$ 5,00",this::premium);pro.setBackground(panel(0xffffd34c,0xfff5c431,16));pro.setTextColor(0xff251c00);add(premiumCard,pro);
         add(root,label("MP4 começa no quadro-chave anterior. WAV em 48 kHz estéreo.",12,muted));
         addRow(root,button("⌂ Início",this::finish),button("◐ Tema",()->{savePlayback();getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putBoolean("light",!light).apply();recreate();}),button("★ Premium",this::premium));
         for(int i=0;i<tabs.getChildCount();i++){Button tab=(Button)tabs.getChildAt(i);final int section=i;tab.setOnClickListener(v->{for(int j=0;j<tabs.getChildCount();j++){Button b=(Button)tabs.getChildAt(j);b.setBackground(panel(j==section?accent:buttonBg,accent,20));b.setTextColor(j==section?(light?0xffffffff:0xff052419):fg);}if(section==0)scroll.smoothScrollTo(0,mediaCard.getTop());else if(section==1){scroll.smoothScrollTo(0,toolsCard.getTop());unavailable();}else if(section==2)scroll.smoothScrollTo(0,toolsCard.getTop());else pick(SELECT_IMAGE);});}Button first=(Button)tabs.getChildAt(0);first.setBackground(panel(accent,accent,20));first.setTextColor(light?0xffffffff:0xff052419);

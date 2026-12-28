@@ -27,8 +27,14 @@ jobs:
           if [ ! -f "$jar" ]; then sdkmanager 'platforms;android-35'; fi
           src=app/src/main/java/paulscode/android/mupen64plusae
           mkdir -p /tmp/retro64-classes
-          javac -cp "$jar" -d /tmp/retro64-classes "$src/Retro64StudioActivity.java" "$src/retro/AudioTrim.java" "$src/retro/StudioClipTrim.java" "$src/retro/ImageStudio.java" ops/tests/java/ResamplerTest.java
+          javac -cp "$jar" -d /tmp/retro64-classes "$src/Retro64StudioActivity.java" "$src/retro/AudioTrim.java" "$src/retro/StudioClipTrim.java" "$src/retro/ImageStudio.java" "$src/retro/PremiumClient.java" "$src/retro/HouseBanner.java" "$src/retro/AdaptiveTuner.java" "$src/retro/GameCaptureService.java" "$src/retro/AudioCaptureService.java" ops/tests/java/ResamplerTest.java ops/tests/java/AdaptiveTest.java
           java -cp "/tmp/retro64-classes:$jar" paulscode.android.mupen64plusae.retro.ResamplerTest
+          java -cp "/tmp/retro64-classes:$jar" paulscode.android.mupen64plusae.retro.AdaptiveTest
+      - name: Verify Premium backend without real payments
+        run: |
+          if ! php -m | grep -qi pdo_sqlite; then sudo apt-get update && sudo apt-get install -y php-sqlite3; fi
+          find server/premium -name "*.php" -print0 | xargs -0 -n1 php -l
+          php server/premium/tests/core_test.php
       - name: Check gallery XML
         run: python3 -c 'import xml.etree.ElementTree as E; E.parse("app/src/main/res/layout/gallery_activity.xml")'
   arm64-build:
@@ -74,3 +80,33 @@ jobs:
               assert {n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")} == {"arm64-v8a"}
               assert z.testzip() is None
           PY
+  premium-stage:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/retro64-v1.6-hardening'
+    needs: [local-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Transfer verified source to restricted Hostinger staging
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$SSH_HOSTS" > "$d/known_hosts"
+          tar -czf "$d/premium.tar.gz" server/premium docs/RETRO64-PREMIUM.md
+          expected=$(sha256sum "$d/premium.tar.gz" | cut -d ' ' -f1)
+          response=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" upload < "$d/premium.tar.gz")
+          grep -qx RETRO64_UPLOAD_OK <<< "$response"
+          actual=$(awk '/^[0-9a-f]{64} / {print $1}' <<< "$response")
+          test "$expected" = "$actual"
+          echo "Premium source staged and verified by SHA-256: $expected"
+          echo "Staging only; live API and credentials were not changed."
