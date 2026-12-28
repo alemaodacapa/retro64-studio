@@ -1,0 +1,158 @@
+name: Capture actual Play preview footage
+on:
+  push:
+    branches: [play-demo-capture]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check runner acceleration
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build isolated x86_64 Play-compatible debug preview; no live ads or payment
+        run: |
+          chmod +x gradlew
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if f and Path(f).is_file():
+                  p=Path(f)
+                  s=p.read_text()
+                  t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "x86_64"',s)
+                  if s!=t: p.write_text(t)
+          PY
+          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PreviewSuffix=.demopreview --stacktrace
+          mkdir -p dist-demo
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" /tmp/retro64-demo.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging /tmp/retro64-demo.apk > dist-demo/APK-INFO.txt
+          grep -F "name='br.com.hubplayer.retro64studio.demopreview'" dist-demo/APK-INFO.txt
+          grep -F "native-code: 'x86_64'" dist-demo/APK-INFO.txt
+          ! grep -F "android.permission.MANAGE_EXTERNAL_STORAGE" dist-demo/APK-INFO.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify /tmp/retro64-demo.apk
+      - name: Boot fresh disposable virtual phone
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd -n retro64_demo -k "system-images;android-34;google_apis;x86_64" --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd retro64_demo -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -noaudio -camera-back none -camera-front none -cores 2 -memory 3072 > /tmp/retro64-emulator.log 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 0
+          adb install /tmp/retro64-demo.apk
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell pm grant br.com.hubplayer.retro64studio.demopreview android.permission.POST_NOTIFICATIONS
+          adb shell am start -W -n br.com.hubplayer.retro64studio.demopreview/paulscode.android.mupen64plusae.SplashActivity
+      - name: Capture real app navigation without games, personal data, purchases or advertisements
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-demo
+          python3 - <<'PY'
+          import re, subprocess, time, xml.etree.ElementTree as ET
+          from pathlib import Path
+          out=Path("dist-demo")
+          pkg="br.com.hubplayer.retro64studio.demopreview"
+          def adb(*args, timeout=25):
+              return subprocess.check_output(["adb",*args],timeout=timeout)
+          def ui():
+              adb("shell","uiautomator","dump","/sdcard/retro64-demo.xml")
+              return ET.fromstring(adb("exec-out","cat","/sdcard/retro64-demo.xml"))
+          def find(root, name):
+              return next((n for n in root.iter("node") if n.get("package")==pkg and n.get("resource-id","").endswith("/"+name) and n.get("enabled")=="true"),None)
+          def screenshot(name):
+              (out/(name+".png")).write_bytes(adb("exec-out","screencap","-p"))
+          def tap(name, label):
+              root=ui()
+              n=find(root,name)
+              if n is None:
+                  print("Not visible:",name); return False
+              nums=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+              if len(nums)!=4 or nums[2]<=nums[0] or nums[3]<=nums[1]:
+                  return False
+              x,y=(nums[0]+nums[2])//2,(nums[1]+nums[3])//2
+              adb("shell","input","tap",str(x),str(y))
+              time.sleep(2)
+              screenshot(label)
+              (out/(label+".xml")).write_bytes(ET.tostring(ui(),encoding="utf-8"))
+              print("Captured",label)
+              return True
+          for attempt in range(18):
+              try:
+                  root=ui()
+                  if find(root,"retro64Home") is not None or find(root,"retro64MiniStudio") is not None:
+                      break
+              except (subprocess.SubprocessError,ET.ParseError): pass
+              time.sleep(3)
+          else:
+              screenshot("diagnostic-startup")
+              raise SystemExit("Real library screen not reached; do not use as product preview")
+          screenshot("01-library")
+          (out/"01-library.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
+          rec=subprocess.Popen(["adb","shell","screenrecord","--size","720x1280","--bit-rate","2600000","--time-limit","48","/sdcard/retro64-demo.mp4"])
+          try:
+              time.sleep(4)
+              tap("retro64ThemeToggle","02-theme")
+              time.sleep(3)
+              tap("retro64ThemeToggle","03-theme-return")
+              time.sleep(2)
+              tap("retro64NavGames","04-games")
+              time.sleep(3)
+              tap("retro64Home","05-home")
+              time.sleep(2)
+              opened=tap("retro64MiniStudio","06-studio")
+              if opened:
+                  time.sleep(5)
+                  adb("shell","input","keyevent","4")
+                  time.sleep(3)
+              screenshot("07-final")
+          finally:
+              try: rec.wait(timeout=90)
+              except subprocess.TimeoutExpired:
+                  rec.terminate()
+                  rec.wait(timeout=15)
+          adb("pull","/sdcard/retro64-demo.mp4",str(out/"retro64-demo.mp4"))
+          if (out/"retro64-demo.mp4").stat().st_size<10000:
+              raise SystemExit("Recording too small")
+          PY
+      - name: Preserve diagnostic output if available
+        if: always()
+        run: |
+          mkdir -p dist-demo
+          if test -f /tmp/retro64-emulator.log; then cp /tmp/retro64-emulator.log dist-demo/emulator-log.txt; fi
+          adb logcat -b crash -d > dist-demo/crash-log.txt || true
+          adb emu kill || true
+          (cd dist-demo && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 -r sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Retro64-real-demo-capture
+          path: dist-demo/
+          retention-days: 7
