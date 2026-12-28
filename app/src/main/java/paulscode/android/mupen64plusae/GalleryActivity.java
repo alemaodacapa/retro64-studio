@@ -125,6 +125,53 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     // Widgets
     private RecyclerView mGridView;
     private int retro64LibraryMode = 0;
+    // Release builds must not send production ad requests before launch approval.
+    private static final boolean RETRO64_PRODUCTION_ADS_ENABLED = false;
+    private boolean retro64LightMode() { return getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light", false); }
+    boolean retro64ClassicMode() { return retro64LibraryMode == 2; }
+    int retro64CardTextColor() { return retro64LightMode() ? 0xff162c29 : 0xfff4f8fa; }
+    private void retro64ColorChildren(View v, boolean light) {
+        if(v instanceof android.widget.Button) {
+            boolean primary=v.getId()==R.id.retro64Add || v.getId()==R.id.retro64Continue;
+            v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary?(light?0xff087963:0xff64dfc5):(light?0xffd1e5de:0xff202d38)));
+            ((android.widget.Button)v).setTextColor(primary?(light?0xffffffff:0xff102a28):(light?0xff162c29:0xffffffff));
+        } else if(v instanceof android.widget.ImageButton) {
+            v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(light?0xffd1e5de:0xff202d38));
+            ((android.widget.ImageButton)v).setColorFilter(light?0xff162c29:0xffffffff);
+        } else if(v instanceof android.widget.TextView) {
+            ((android.widget.TextView)v).setTextColor(v.getId()==R.id.retro64Brand?(light?0xff087963:0xff64dfc5):(light?0xff162c29:0xffffffff));
+        }
+        if(v instanceof android.view.ViewGroup) { android.view.ViewGroup group=(android.view.ViewGroup)v; for(int i=0;i<group.getChildCount();i++) retro64ColorChildren(group.getChildAt(i),light); }
+    }
+    private void retro64ApplyTheme() {
+        boolean light=retro64LightMode();int surface=light?0xffebf1f0:0xff141925;
+        for(int id:new int[]{R.id.retro64Header,R.id.retro64Footer}) { View v=findViewById(id);if(v!=null){v.setBackgroundColor(surface);retro64ColorChildren(v,light);} }
+        if(mGridView!=null){mGridView.setBackgroundColor(surface);if(mGridView.getAdapter()!=null)mGridView.getAdapter().notifyDataSetChanged();}
+        ((android.widget.Button)findViewById(R.id.retro64ThemeToggle)).setText(light?"Modo escuro":"Modo claro");
+    }
+    private void retro64UpdateSelection() {
+        boolean selected=mSelectedItem!=null&&mSelectedItem.romUri!=null;
+        ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(selected?mSelectedItem.displayName:"Nenhum jogo");
+        for(int id:new int[]{R.id.retro64Continue,R.id.retro64GameSettings,R.id.retro64Remove})findViewById(id).setEnabled(selected);
+    }
+    private void retro64ConfirmRemove() {
+        if(mSelectedItem==null||mSelectedItem.romUri==null)return;
+        ConfirmationDialog.newInstance(REMOVE_FROM_LIBRARY_DIALOG_ID,"Retirar da coleção?","O arquivo da ROM e o progresso serão preservados. Uma nova busca pode adicioná-lo novamente.")
+            .show(getSupportFragmentManager(),STATE_REMOVE_FROM_LIBRARY_DIALOG);
+    }
+    private void retro64UpdateFooterSpacing() {
+        View footer=findViewById(R.id.retro64Footer);
+        View slot=findViewById(R.id.retro64BannerSlot);
+        if(footer==null||slot==null||mGridView==null)return;
+        float density=getResources().getDisplayMetrics().density;
+        int margin=Math.round(density*(slot.getVisibility()==View.VISIBLE?64:8));
+        android.view.ViewGroup.MarginLayoutParams p=(android.view.ViewGroup.MarginLayoutParams)footer.getLayoutParams();
+        if(p.bottomMargin!=margin){p.bottomMargin=margin;footer.setLayoutParams(p);}
+        int bottom=footer.getHeight()+margin+Math.round(density*8);
+        if(mGridView.getPaddingBottom()!=bottom)mGridView.setPadding(mGridView.getPaddingLeft(),mGridView.getPaddingTop(),mGridView.getPaddingRight(),bottom);
+    }
+    private boolean retro64AdsAllowed() { return BuildConfig.DEBUG || RETRO64_PRODUCTION_ADS_ENABLED; }
+
 
     public void onRetro64MiniStudioClick(android.view.View view)
     {
@@ -139,6 +186,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private void retro64Consent() {
         com.google.android.ump.ConsentInformation info = com.google.android.ump.UserMessagingPlatform.getConsentInformation(this);
         android.view.View privacy = findViewById(R.id.retro64Privacy);
+        if(!retro64AdsAllowed()){privacy.setVisibility(View.GONE);retro64RefreshAds(info);return;}
         privacy.setOnClickListener(v -> com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(this, error -> retro64RefreshAds(info)));
         info.requestConsentInfoUpdate(this, new com.google.android.ump.ConsentRequestParameters.Builder().build(),
             () -> {
@@ -150,22 +198,24 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private void retro64RefreshAds(com.google.android.ump.ConsentInformation info) {
         if (isFinishing() || isDestroyed()) return;
         android.widget.FrameLayout slot = findViewById(R.id.retro64BannerSlot);
-        if (!info.canRequestAds() || getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+        if (!retro64AdsAllowed() || !info.canRequestAds() || getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_PORTRAIT) {
             if (retro64Banner != null) { retro64Banner.destroy(); retro64Banner = null; }
             slot.removeAllViews();
             slot.setVisibility(View.GONE);
             findViewById(R.id.retro64AdSpace).setVisibility(View.GONE);
+            retro64UpdateFooterSpacing();
             return;
         }
         if (retro64Banner != null) return;
         com.google.android.gms.ads.MobileAds.initialize(this, status -> runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed() || retro64Banner != null || !info.canRequestAds() || getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_PORTRAIT) return;
+            if (isFinishing() || isDestroyed() || retro64Banner != null || !retro64AdsAllowed() || !info.canRequestAds() || getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_PORTRAIT) return;
             retro64Banner = new com.google.android.gms.ads.AdView(this);
             retro64Banner.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
             retro64Banner.setAdUnitId(BuildConfig.DEBUG ? "ca-app-pub-3940256099942544/6300978111" : "ca-app-pub-2515537651988762/4638855525");
             slot.addView(retro64Banner, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
             findViewById(R.id.retro64AdSpace).setVisibility(View.GONE);
             slot.setVisibility(View.VISIBLE);
+            retro64UpdateFooterSpacing();
             retro64Banner.loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
         }));
     }
@@ -422,6 +472,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         // Lay out the content
         setContentView( R.layout.gallery_activity );
         mGridView = findViewById( R.id.gridview );
+        findViewById(R.id.retro64Footer).addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->retro64UpdateFooterSpacing());
 
         retro64LibraryMode = getSharedPreferences(
             "retro64_ui", MODE_PRIVATE
@@ -432,6 +483,10 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             retro64LibraryMode = 0;
 
         retro64UpdateModeLabel();
+        retro64ApplyTheme();
+        retro64UpdateSelection();
+        findViewById(R.id.retro64ThemeToggle).setOnClickListener(v->{getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putBoolean("light",!retro64LightMode()).apply();retro64ApplyTheme();});
+        findViewById(R.id.retro64Remove).setOnClickListener(v->retro64ConfirmRemove());
         retro64Consent();
         findViewById(R.id.retro64LibraryMode).setOnLongClickListener(v -> { retro64OpenMiniStudio(); return true; });
         findViewById(R.id.retro64SelectedTitle).setOnClickListener(v -> { if (mSelectedItem != null && mSelectedItem.romUri != null) retro64OpenGameMenu(mSelectedItem); });
@@ -700,6 +755,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         Log.i("GalleryActivity", "onResume");
 
         super.onResume();
+        retro64ApplyTheme();
 
         //mRefreshNeeded will be set to true whenever a game is launched
         if(mRefreshNeeded)
@@ -774,6 +830,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         super.onConfigurationChanged( newConfig );
         mDrawerToggle.onConfigurationChanged( newConfig );
         retro64RefreshAds(com.google.android.ump.UserMessagingPlatform.getConsentInformation(this));
+        mGridView.post(()->{if(!isFinishing())refreshGridAsync();});
     }
 
     public void createSearchMenu()
@@ -1096,6 +1153,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             {
                 mConfig.remove(mSelectedItem.md5);
                 mConfig.save();
+                mSelectedItem=null;
+                retro64UpdateSelection();
                 mDrawerLayout.closeDrawer( GravityCompat.START, false );
                 refreshGridAsync();
             }
@@ -1108,8 +1167,9 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
     public void onGalleryItemClick(GalleryItem item)
     {
+        if(item==null||item.romUri==null)return;
         mSelectedItem = item;
-        ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(item.displayName);
+        retro64UpdateSelection();
         if (retro64LibraryMode == 0 && !mAppData.isAndroidTv) return;
         retro64OpenGameMenu(item);
     }
@@ -1153,7 +1213,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
     public boolean onGalleryItemLongClick( GalleryItem item )
     {
-        if (item.romUri == null) {
+        if (item == null || item.romUri == null) {
             return false;
         }
 
@@ -1272,8 +1332,10 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         if (retro64LibraryMode == 0)
         {
-            galleryColumns = 1;
             galleryWidth = galleryMaxWidth;
+            int rowHeight=(int)(galleryWidth/galleryAspectRatio)+getResources().getDimensionPixelSize(R.dimen.galleryTextHeight)+galleryHalfSpacing*2;
+            int available=mGridView.getHeight()-mGridView.getPaddingTop()-mGridView.getPaddingBottom();
+            galleryColumns=items.size()>=4 && available>=rowHeight*2?2:1;
 
             layoutManager.setOrientation(
                 RecyclerView.HORIZONTAL);
@@ -1294,22 +1356,14 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         List<GalleryItem> galleryItems = items;
         mGridView.setAdapter( new GalleryItem.Adapter( this, items ) );
-        if (retro64LibraryMode == 0) {
-            GalleryItem selected = null;
-            for (GalleryItem candidate : galleryItems) { if (candidate.romUri != null) { if (selected == null) selected = candidate; if (mSelectedItem != null && candidate.md5.equals(mSelectedItem.md5)) { selected = candidate; break; } } }
-            mSelectedItem = selected;
-            ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(selected == null ? "Nenhum jogo" : selected.displayName);
+        GalleryItem selected = null;
+        for (GalleryItem candidate : galleryItems) {
+            if (candidate.romUri == null) continue;
+            if (selected == null) selected = candidate;
+            if (mSelectedItem != null && candidate.md5.equals(mSelectedItem.md5)) {selected=candidate;break;}
         }
-
-        if (mSelectedItem != null) {
-            // Repopulate the game sidebar
-            for (final GalleryItem item : galleryItems) {
-                if (mSelectedItem.md5.equals( item.md5 )) {
-                    onGalleryItemClick( item );
-                    break;
-                }
-            }
-        }
+        mSelectedItem=selected;
+        retro64UpdateSelection();
 
         if (mGridView.getAdapter() != null) {
             mGridView.getAdapter().notifyDataSetChanged();
