@@ -40,3 +40,6 @@ esses registros com o banco Premium do emulador sem migração explícita.
 
 ## Integração Orders (revisão candidata)
 O HubPlayer processa checkout de R$ 5,00 com as credenciais configuradas pelo administrador. A API solicita o e-mail do comprador somente para criar checkout. O código de recuperação e o applicationId permanecem iguais. A opção Pix estático fica disponível apenas no host legado explícito; no novo endereço, as opções de pagamento são as apresentadas pelo Mercado Pago. Não distribuir esta revisão antes de instalar, verificar e autorizar o cutover no HubPlayer. Nenhuma cobrança real é executada pelo CI.
+
+### Checkout corrigido
+O APK direto acessa `https://hubplayer.com.br/?p=retro64_api&action=checkout`; o endereço anterior continua como alias. O Mercado Pago apresenta Pix com QR Code/Copia e Cola e os cartões elegíveis. Nenhum dado de cartão passa pelo Retro64. Após pagamento, o comprador volta ao aplicativo e verifica a licença. Habilite a base Premium e o controle de pagamentos no HubPlayer. O APK isolado do CI não é lançamento assinado de produção.
