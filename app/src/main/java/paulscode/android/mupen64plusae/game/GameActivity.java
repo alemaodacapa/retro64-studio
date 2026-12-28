@@ -180,9 +180,10 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     }};
     private void retro64GameAds(){
         android.widget.FrameLayout slot=findViewById(R.id.retro64GameBanner);if(slot==null)return;
-        boolean eligible=false; // Advertising postponed; retain banner slot for future launch.
+        if(!retro64Foreground||isFinishing()||isDestroyed())return;
+        boolean eligible=paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);
         if(!eligible){if(retro64GameHouse!=null)retro64GameHouse.stop();retro64GameHouse=null;slot.setVisibility(View.GONE);return;}
-        slot.setVisibility(View.VISIBLE);if(retro64GameHouse==null){retro64GameHouse=new paulscode.android.mupen64plusae.retro.HouseBanner(slot);retro64GameHouse.start();}
+        slot.setVisibility(View.VISIBLE);if(retro64GameHouse==null){retro64GameHouse=new paulscode.android.mupen64plusae.retro.HouseBanner(slot,this::retro64GameAds);retro64GameHouse.start();}
     }
     private void retro64StartCapture(int mode){
         if(android.os.Build.VERSION.SDK_INT<29){android.widget.Toast.makeText(this,"Captura interna exige Android 10+",0).show();return;}
@@ -433,8 +434,6 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         findViewById(R.id.retro64GamePhoto).setOnClickListener(v->retro64Photo(false));findViewById(R.id.retro64GameCrop).setOnClickListener(v->retro64Photo(true));
         findViewById(R.id.retro64GameEdit).setOnClickListener(v->retro64ToggleControlEdit());
         findViewById(R.id.retro64GameEditCancel).setOnClickListener(v->retro64FinishControlEdit(false));
-        retro64GameAds();
-        paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
         retro64CaptureClock.post(retro64Tick);
         retro64StartupProgress(20,retro64Recovery?"Recuperação: perfil gráfico seguro":"Preparando configuração gráfica",false);
     }
@@ -977,6 +976,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onResume()
     {
         super.onResume();retro64Foreground=true;retro64StableSince=0;retro64CheckpointAt=android.os.SystemClock.elapsedRealtime();
+        retro64GameAds();
+        paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
         Log.i(TAG, "onResume");
         RetroAchievementsManager.setGameLoadListener(this);
 
@@ -1004,6 +1005,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onPause() {
         retro64Foreground=false;
+        if(retro64GameHouse!=null){retro64GameHouse.stop();retro64GameHouse=null;}
         if(retro64EditingControls)retro64FinishControlEdit(false,false);
         super.onPause();
         Log.i(TAG, "onPause");

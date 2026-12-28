@@ -43,10 +43,13 @@ instalação ou alteração de config. O workflow de upload não ativa cobrança
 
 ## Publicidade
 Cinco banners locais rotativos (14 s), sem rastreamento próprio, abrem os
-sites explicitamente quando tocados. Na biblioteca, release tenta AdMob
-somente após UMP permitir; fallback local até carregar. Em debug usa apenas
-campanhas próprias. Em retrato no jogo, banner próprio fora do viewport;
-paisagem oculta. Premium confirmada oculta ambos. Revisar consentimento e
+sites explicitamente quando tocados. Os banners locais são independentes
+da autorização de lançamento do AdMob e aparecem na biblioteca e no jogo
+em retrato para usuários gratuitos, inclusive em debug. O AdMob permanece
+desativado; quando autorizado, a biblioteca em release só solicita anúncios
+após consentimento UMP, mantendo o banner local como fallback. No jogo o
+banner fica fora do viewport; paisagem oculta. Premium confirmada oculta
+ambos. A rotação é interrompida ao sair da tela. Revisar consentimento e
 política de anúncios para o público efetivo antes da Play Store.
 
 ## Otimização e mídia

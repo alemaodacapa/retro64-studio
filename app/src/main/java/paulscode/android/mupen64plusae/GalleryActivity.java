@@ -126,7 +126,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private RecyclerView mGridView;
     private int retro64LibraryMode = 0;
     // Release builds must not send production ad requests before launch approval.
-    private static final boolean RETRO64_PRODUCTION_ADS_ENABLED = false; // Await launch approval
+    private static final boolean RETRO64_PRODUCTION_ADS_ENABLED = false; // AdMob only; local house campaigns are independent
     private boolean retro64LightMode() { return getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light", false); }
     boolean retro64ClassicMode() { return retro64LibraryMode == 2; }
     int retro64CardTextColor() { return retro64LightMode() ? 0xff162c29 : 0xfff4f8fa; }
@@ -254,7 +254,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         if(mGridView!=null&&mGridView.getPaddingBottom()!=0)
             mGridView.setPadding(mGridView.getPaddingLeft(),mGridView.getPaddingTop(),mGridView.getPaddingRight(),0);
     }
-    private boolean retro64AdsAllowed() { return !paulscode.android.mupen64plusae.retro.PremiumClient.active(this) && !BuildConfig.DEBUG && RETRO64_PRODUCTION_ADS_ENABLED; }
+    private boolean retro64AdsAllowed() { return paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),BuildConfig.DEBUG,RETRO64_PRODUCTION_ADS_ENABLED); }
 
 
     public void onRetro64MiniStudioClick(android.view.View view)
@@ -269,6 +269,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private com.google.android.gms.ads.AdView retro64Banner;
     private paulscode.android.mupen64plusae.retro.HouseBanner retro64House;
     private boolean retro64AdLoading;
+    private boolean retro64AdsForeground;
     private void retro64Consent() {
         com.google.android.ump.ConsentInformation info = com.google.android.ump.UserMessagingPlatform.getConsentInformation(this);
         View privacy=findViewById(R.id.retro64Privacy);
@@ -286,11 +287,11 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         retro64AdLoading=false;
     }
     private void retro64ShowHouse(android.widget.FrameLayout slot){
-        if(retro64House==null){android.widget.FrameLayout host=new android.widget.FrameLayout(this);slot.addView(host,new android.widget.FrameLayout.LayoutParams(-1,-1));retro64House=new paulscode.android.mupen64plusae.retro.HouseBanner(host);retro64House.start();}
+        if(retro64House==null){android.widget.FrameLayout host=new android.widget.FrameLayout(this);slot.addView(host,new android.widget.FrameLayout.LayoutParams(-1,-1));retro64House=new paulscode.android.mupen64plusae.retro.HouseBanner(host,()->retro64RefreshAds(com.google.android.ump.UserMessagingPlatform.getConsentInformation(this)));retro64House.start();}
     }
-    private boolean retro64AdEligible(){return RETRO64_PRODUCTION_ADS_ENABLED&&!paulscode.android.mupen64plusae.retro.PremiumClient.active(this)&&getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT;}
+    private boolean retro64AdEligible(){return retro64AdsForeground&&paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);}
     private void retro64RefreshAds(com.google.android.ump.ConsentInformation info){
-        if(isFinishing()||isDestroyed())return;
+        if(isFinishing()||isDestroyed()||!retro64AdsForeground)return;
         android.widget.FrameLayout slot=findViewById(R.id.retro64BannerSlot);findViewById(R.id.retro64AdSpace).setVisibility(View.GONE);
         if(!retro64AdEligible()){retro64ClearBanner();slot.removeAllViews();slot.setVisibility(View.GONE);retro64UpdateFooterSpacing();return;}
         slot.setVisibility(View.VISIBLE);retro64UpdateFooterSpacing();
@@ -848,6 +849,10 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     public void onPause() {
         Log.i("GalleryActivity", "onPause");
 
+        retro64AdsForeground=false;
+        retro64ClearBanner();
+        android.widget.FrameLayout adSlot=findViewById(R.id.retro64BannerSlot);
+        if(adSlot!=null)adSlot.removeAllViews();
         super.onPause();
 
         GridLayoutManager layoutManager = (GridLayoutManager)mGridView.getLayoutManager();
@@ -862,6 +867,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         Log.i("GalleryActivity", "onResume");
 
         super.onResume();
+        retro64AdsForeground=true;
+        retro64RefreshAds(com.google.android.ump.UserMessagingPlatform.getConsentInformation(this));
         paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,()->retro64RefreshAds(com.google.android.ump.UserMessagingPlatform.getConsentInformation(this)));
         android.content.SharedPreferences nav=getSharedPreferences("retro64_ui",MODE_PRIVATE);
         if(nav.contains("studio_return_mode")){

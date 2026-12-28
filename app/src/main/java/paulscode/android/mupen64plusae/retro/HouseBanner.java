@@ -24,12 +24,14 @@ public final class HouseBanner {
         {"◆","Fitowaylabs Academy","Aprenda e desenvolva suas habilidades","https://academy.fitowaylabs.com.br"}
     };
     private static final int[][] COLORS={{0xff087b9c,0xff10266c},{0xff073f78,0xff072b35},{0xff126838,0xff332510},{0xff58289a,0xff251545},{0xff0d7868,0xff11466b}};
-    private final FrameLayout slot;private final Handler handler=new Handler(Looper.getMainLooper());private int index;private boolean running;
-    public HouseBanner(FrameLayout slot){this.slot=slot;index=(int)(System.currentTimeMillis()/14000%CAMPAIGNS.length);}
+    private final FrameLayout slot;private final Runnable onPremium;private final Handler handler=new Handler(Looper.getMainLooper());private int index;private boolean running;
+    public HouseBanner(FrameLayout slot){this(slot,()->{});}
+    public HouseBanner(FrameLayout slot,Runnable onPremium){this.slot=slot;this.onPremium=onPremium;index=(int)(System.currentTimeMillis()/14000%CAMPAIGNS.length);}
     private int dp(int n){return Math.round(n*slot.getResources().getDisplayMetrics().density);}
-    public void start(){if(running)return;running=true;render();handler.postDelayed(tick,14000);}
+    public void start(){if(running)return;if(PremiumClient.active(slot.getContext())){hidePremium();return;}slot.setVisibility(View.VISIBLE);running=true;render();handler.postDelayed(tick,14000);}
+    private void hidePremium(){stop();slot.setVisibility(View.GONE);onPremium.run();}
     public void stop(){running=false;handler.removeCallbacks(tick);slot.removeAllViews();}
-    private final Runnable tick=new Runnable(){public void run(){if(!running)return;if(PremiumClient.active(slot.getContext())){stop();slot.setVisibility(View.GONE);return;}index=(index+1)%CAMPAIGNS.length;render();handler.postDelayed(this,14000);}};
+    private final Runnable tick=new Runnable(){public void run(){if(!running)return;if(PremiumClient.active(slot.getContext())){hidePremium();return;}index=(index+1)%CAMPAIGNS.length;render();handler.postDelayed(this,14000);}};
     private TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(slot.getContext());v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setMaxLines(1);v.setEllipsize(android.text.TextUtils.TruncateAt.END);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
     private void render(){
         Context c=slot.getContext();slot.removeAllViews();String[] campaign=CAMPAIGNS[index];LinearLayout row=new LinearLayout(c);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(9),dp(3),dp(9),dp(3));
