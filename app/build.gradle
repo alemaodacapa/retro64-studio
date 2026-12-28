@@ -10,6 +10,15 @@ android {
 
     defaultConfig {
         applicationId = "br.com.fitowaylabs.retro64studio"
+        // Direct APK and Play build are separate distribution channels.
+        def premiumHost = (project.findProperty("retro64PremiumHost") ?: "fitowaylabs.com.br").toString()
+        if (!(premiumHost in ["fitowaylabs.com.br", "hubplayer.com.br"])) {
+            throw new GradleException("Unsupported Retro64 Premium host")
+        }
+        manifestPlaceholders = [
+            retro64DirectCheckout: (project.findProperty("retro64PlayDistribution") != "true").toString(),
+            retro64PremiumHost: premiumHost
+        ]
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
         }
@@ -26,7 +35,7 @@ android {
         debug {
             minifyEnabled false
             jniDebuggable true
-            applicationIdSuffix ".classicpreview"
+            applicationIdSuffix (project.findProperty("retro64PreviewSuffix") ?: ".classicpreview")
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {
                 debugSymbolLevel = 'FULL'
@@ -69,6 +78,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     implementation 'com.google.android.gms:play-services-ads:24.9.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
@@ -135,4 +145,5 @@ dependencies {
     implementation project(':mupen64plus-video-parallel')
     implementation project(':mupen64plus-core')
 }
+
 

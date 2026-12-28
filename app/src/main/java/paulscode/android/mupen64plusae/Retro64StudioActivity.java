@@ -1,83 +1,165 @@
 package paulscode.android.mupen64plusae;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.content.Intent;
-import android.net.Uri;
-import android.graphics.Color;
+import android.provider.OpenableColumns;
 import android.view.View;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.Locale;
+import org.json.JSONArray;
+import paulscode.android.mupen64plusae.retro.AudioTrim;
+import paulscode.android.mupen64plusae.retro.ImageStudio;
+import paulscode.android.mupen64plusae.retro.StudioClipTrim;
 
+/** Local media tools. Documents stay on the device; no media is uploaded. */
 public class Retro64StudioActivity extends Activity {
-    private final ArrayList<Uri> playlist = new ArrayList<>();
-    private int index = 0;
+    private static final int SELECT_MEDIA=101, SELECT_IMAGE=102, MAX_ITEMS=250;
+    private final ArrayList<Uri> playlist=new ArrayList<>();
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private SharedPreferences prefs;
+    private int index=0, bg, fg, muted, accent, buttonBg, resumePosition;
+    private boolean light,dragging,ready,autoPlay,exporting,shuffle,repeat;
     private VideoView player;
     private SeekBar seek;
-    private TextView clock, status;
-    private Button play;
-    private boolean dragging, ready;
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
-    private TextView label(String value, int size, int color) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); t.setPadding(0,dp(8),0,dp(8)); return t;
+    private TextView clock,status;
+    private Button play,remove,share,trimVideo,trimAudio,extractAudio;
+    private Spinner selector;
+    private boolean updatingSelector;
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(7),0,dp(7));return v;}
+    private android.graphics.drawable.GradientDrawable panel(int fill,int stroke,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
+    private Button button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(fg);b.setTextSize(13);b.setMinHeight(dp(46));b.setPadding(dp(5),dp(5),dp(5),dp(5));b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x3377ffaa),panel(buttonBg,accent,12),null));b.setOnClickListener(v->action.run());return b;}
+    private void add(LinearLayout root,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);root.addView(v,p);}
+    private void addRow(LinearLayout root,Button... buttons){LinearLayout row=new LinearLayout(this);for(Button b:buttons){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);row.addView(b,p);}add(root,row);}
+    private void applyIcon(Button b,String name,int color){
+        int id=getResources().getIdentifier("retro64_icon_"+name,"drawable",getPackageName());
+        if(id!=0){android.graphics.drawable.Drawable d=getDrawable(id).mutate();d.setTint(color);b.setCompoundDrawablesWithIntrinsicBounds(null,d,null,null);b.setCompoundDrawablePadding(dp(3));}
     }
-    private Button button(String title, Runnable action) {
-        Button b = new Button(this); b.setText(title); b.setAllCaps(false); b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff283444)); b.setOnClickListener(v -> action.run()); return b;
-    }
-    private void add(LinearLayout root, View v) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(8); root.addView(v,p);
-    }
-    @Override public void onCreate(Bundle state) {
+    private Button tile(String icon,String title,String detail,Runnable action){Button b=button(title+"\n"+detail,action);b.setMinHeight(dp(88));b.setGravity(android.view.Gravity.CENTER);applyIcon(b,icon,accent);return b;}
+    private void returnToLibrary(int mode){savePlayback();getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putInt("studio_return_mode",mode).apply();finish();}
+    private void premium(){paulscode.android.mupen64plusae.retro.PremiumClient.show(this,()->{if(!isFinishing())recreate();});}
+    private void unavailable(){new AlertDialog.Builder(this).setTitle("Capturar durante o jogo").setMessage("Abra um jogo em modo retrato e use os botões Vídeo, Áudio, Foto ou Recorte no cabeçalho. Após salvar, importe a captura aqui para editar.").setPositiveButton("OK",null).show();}
+    @Override public void onCreate(Bundle state){
+        prefs=getSharedPreferences("retro64_studio_local",MODE_PRIVATE);light=getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light",false);
+        setTheme(light?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xff141925); getWindow().setNavigationBarColor(0xff141925);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(0xff141925);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(20),dp(16),dp(20),dp(20)); scroll.addView(root); setContentView(scroll);
-        scroll.setOnApplyWindowInsetsListener((v,insets)->{
-            android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
-            root.setPadding(dp(20)+bars.left,dp(16)+bars.top,dp(20)+bars.right,dp(20)+bars.bottom);
-            return insets;
-        });
-        if(android.os.Build.VERSION.SDK_INT<30) { scroll.setOnApplyWindowInsetsListener(null); scroll.setFitsSystemWindows(true); }
-        scroll.requestApplyInsets();
-        add(root,label("RETRO64 • MINI STUDIO",18,0xff64dfc5));
-        add(root,label("Retro64 Player",30,Color.WHITE));
-        View divider=new View(this); divider.setBackgroundColor(0xff64dfc5); root.addView(divider,new LinearLayout.LayoutParams(-1,dp(2)));
-        status=label("Escolha suas músicas ou vídeos locais",16,0xffcbd5e1); add(root,status);
-        add(root,button("Abrir músicas / MP4",()->{
-            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.setType("*/*"); i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"}); i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true); i.addCategory(Intent.CATEGORY_OPENABLE); startActivityForResult(i,101);
-        }));
-        player=new VideoView(this); root.addView(player,new LinearLayout.LayoutParams(-1,dp(200))); player.setVisibility(View.GONE);
-        seek=new SeekBar(this); seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff64dfc5)); seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff64dfc5)); add(root,seek);
-        clock=label("00:00 / 00:00",16,Color.WHITE); add(root,clock);
-        LinearLayout row=new LinearLayout(this); add(root,row);
-        play=button("Reproduzir",()->{if(!ready)return; if(player.isPlaying())player.pause();else player.start();});
-        Button[] controls={button("Anterior",()->move(-1)),play,button("Próximo",()->move(1))};
-        for(Button b:controls){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);row.addView(b,p);}
-        add(root,label("Arquivos do seu aparelho • player independente do jogo",14,0xffcbd5e1));
-        add(root,button("Voltar à coleção",this::finish));
-        player.setOnPreparedListener(mp->{ready=true;seek.setMax(Math.max(1,player.getDuration()));player.start();});
-        player.setOnCompletionListener(mp->{if(index+1<playlist.size())move(1);});
-        player.setOnErrorListener((mp,w,e)->{ready=false;status.setText("Formato não suportado pelo player Android");return true;});
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar s){dragging=true;}
-            public void onStopTrackingTouch(SeekBar s){if(ready)player.seekTo(s.getProgress());dragging=false;}
-            public void onProgressChanged(SeekBar s,int p,boolean user){}
-        });
-        handler.post(tick);
+        bg=light?0xfff2f8f3:0xff05130e;fg=light?0xff142e23:0xfff1fff6;muted=light?0xff435b50:0xffbdd7c9;accent=light?0xff08795a:0xff14e68b;buttonBg=light?0xffe1f2e9:0xff0b251b;
+        getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
+        getWindow().getDecorView().setSystemUiVisibility(light?(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR):0);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(20));scroll.addView(root);
+        LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(bg);
+        shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout footer=new LinearLayout(this);footer.setOrientation(0);footer.setPadding(dp(6),dp(3),dp(6),dp(3));shell.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+        setContentView(shell);
+        if(Build.VERSION.SDK_INT>=30){shell.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());shell.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});shell.requestApplyInsets();}else shell.setFitsSystemWindows(true);
+        add(root,label("Retro64 Mini Studio",24,fg));
+        LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(0);add(root,tabs);
+        for(String t:new String[]{"Mídia","Gravar","Editar","Converter"}){
+            Button tab=button(t,()->{});LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(45),1);tp.setMargins(dp(3),0,dp(3),0);tabs.addView(tab,tp);
+            tab.setTag(t);
+        }
+        LinearLayout mediaCard=new LinearLayout(this);mediaCard.setOrientation(1);mediaCard.setPadding(dp(12),dp(10),dp(12),dp(12));mediaCard.setBackground(panel(buttonBg,accent,16));add(root,mediaCard);
+        status=label("♫  Minha playlist",18,fg);add(mediaCard,status);
+        add(mediaCard,button("＋ Adicionar mídia",()->pick(SELECT_MEDIA)));
+        selector=new Spinner(this);add(mediaCard,selector);selector.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(!updatingSelector&&pos>=0&&pos<playlist.size()&&pos!=index){index=pos;resumePosition=0;load(true);}}public void onNothingSelected(AdapterView<?> p){}});
+        player=new VideoView(this);mediaCard.addView(player,new LinearLayout.LayoutParams(-1,dp(150)));player.setVisibility(View.GONE);
+        clock=label("00:00 / 00:00",15,muted);add(mediaCard,clock);
+        seek=new SeekBar(this);seek.setProgressTintList(ColorStateList.valueOf(accent));seek.setThumbTintList(ColorStateList.valueOf(accent));add(mediaCard,seek);
+        play=button("▶",()->{if(ready){if(player.isPlaying())player.pause();else player.start();}else if(!playlist.isEmpty())load(true);});
+        play.setBackground(panel(accent,accent,24));play.setTextColor(light?0xffffffff:0xff052419);play.setContentDescription("Reproduzir ou pausar");
+        Button mix=button("⤨",()->{}),loop=button("⟳",()->{});mix.setContentDescription("Ordem aleatória");loop.setContentDescription("Repetir faixa");
+        mix.setOnClickListener(v->{shuffle=!shuffle;mix.setTextColor(shuffle?accent:fg);prefs.edit().putBoolean("shuffle",shuffle).apply();});loop.setOnClickListener(v->{repeat=!repeat;loop.setTextColor(repeat?accent:fg);prefs.edit().putBoolean("repeat",repeat).apply();});
+        shuffle=prefs.getBoolean("shuffle",false);repeat=prefs.getBoolean("repeat",false);mix.setTextColor(shuffle?accent:fg);loop.setTextColor(repeat?accent:fg);
+        addRow(mediaCard,mix,button("⏮",()->move(-1)),play,button("⏭",()->move(1)),loop);
+        remove=button("Retirar",this::removeCurrent);share=button("Compartilhar",()->{if(!playlist.isEmpty())shareUri(playlist.get(index));});addRow(mediaCard,remove,share);
+        LinearLayout toolsCard=new LinearLayout(this);toolsCard.setOrientation(1);add(root,toolsCard);
+        trimVideo=tile("studio","Recortar vídeo","MP4",()->edit(false,false));trimAudio=tile("media","Recortar áudio","WAV",()->edit(true,false));extractAudio=tile("media","Extrair áudio","WAV · 48 kHz",()->edit(true,true));
+        Button record=tile("studio","Gravar tela","No jogo",this::unavailable),shot=tile("media","Screenshot","No jogo",this::unavailable),convert=tile("media","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
+        addRow(toolsCard,record,shot,extractAudio);addRow(toolsCard,trimVideo,trimAudio,convert);
+        LinearLayout premiumCard=new LinearLayout(this);premiumCard.setOrientation(1);premiumCard.setPadding(dp(12),dp(8),dp(12),dp(8));premiumCard.setBackground(panel(buttonBg,accent,16));add(root,premiumCard);
+        add(premiumCard,label("★  Retro64 Studio Premium",21,fg));add(premiumCard,label("Sem anúncios · Licença vitalícia",13,muted));Button pro=button(paulscode.android.mupen64plusae.retro.PremiumClient.active(this)?"Premium ativo • Gerenciar":"Desbloquear por R$ 5,00",this::premium);pro.setBackground(panel(0xffffd34c,0xfff5c431,16));pro.setTextColor(0xff251c00);add(premiumCard,pro);
+        String[] navLabels={"Início","Jogos","Studio","Mídia","Premium"};
+        String[] navIcons={"home","games","studio","media","premium"};
+        Runnable[] navActions={()->returnToLibrary(0),()->returnToLibrary(1),()->scroll.smoothScrollTo(0,0),()->scroll.smoothScrollTo(0,mediaCard.getTop()),this::premium};
+        for(int n=0;n<navLabels.length;n++){
+            Button b=button(navLabels[n],navActions[n]);b.setTextSize(11);
+            if(n==2){b.setBackground(panel(accent,accent,12));b.setTextColor(light?0xffffffff:0xff052419);}
+            applyIcon(b,navIcons[n],n==4?(light?0xff765800:0xffffcf33):b.getCurrentTextColor());
+            LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,dp(56),1);np.setMargins(dp(2),0,dp(2),0);footer.addView(b,np);
+        }
+        for(int i=0;i<tabs.getChildCount();i++){Button tab=(Button)tabs.getChildAt(i);final int section=i;tab.setOnClickListener(v->{for(int j=0;j<tabs.getChildCount();j++){Button b=(Button)tabs.getChildAt(j);b.setBackground(panel(j==section?accent:buttonBg,accent,20));b.setTextColor(j==section?(light?0xffffffff:0xff052419):fg);}if(section==0)scroll.smoothScrollTo(0,mediaCard.getTop());else if(section==1){scroll.smoothScrollTo(0,toolsCard.getTop());unavailable();}else if(section==2)scroll.smoothScrollTo(0,toolsCard.getTop());else pick(SELECT_IMAGE);});}Button first=(Button)tabs.getChildAt(0);first.setBackground(panel(accent,accent,20));first.setTextColor(light?0xffffffff:0xff052419);
+        player.setOnPreparedListener(mp->{ready=true;int d=Math.max(1,player.getDuration());seek.setMax(d);if(resumePosition>0)player.seekTo(Math.min(resumePosition,d));if(autoPlay)player.start();});
+        player.setOnCompletionListener(mp->{if(repeat){resumePosition=0;load(true);}else if(shuffle&&playlist.size()>1){int next=(index+1+new java.util.Random().nextInt(playlist.size()-1))%playlist.size();move(next-index);}else if(index+1<playlist.size())move(1);else savePlayback();});
+        player.setOnErrorListener((mp,w,e)->{ready=false;autoPlay=false;status.setText("Não foi possível tocar o arquivo. Verifique a permissão ou o formato.");return true;});
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){dragging=true;}public void onStopTrackingTouch(SeekBar s){if(ready){player.seekTo(s.getProgress());resumePosition=s.getProgress();savePlayback();}dragging=false;}public void onProgressChanged(SeekBar s,int p,boolean user){}});
+        restore();refreshSelector();if(!playlist.isEmpty())load(false);handler.post(tick);
     }
-    private final Runnable tick=new Runnable(){public void run(){
-        if(ready){int p=player.getCurrentPosition(),d=player.getDuration();if(!dragging)seek.setProgress(p);clock.setText(time(p)+" / "+time(d));play.setText(player.isPlaying()?"Pausar":"Reproduzir");}
-        handler.postDelayed(this,300);
-    }};
+    private void pick(int request){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(request==SELECT_IMAGE?"image/*":"*/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if(request==SELECT_MEDIA){i.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"audio/*","video/*"});i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);}
+        try{startActivityForResult(i,request);}catch(Exception e){toast("Seletor de documentos indisponível.");}
+    }
+    private String name(Uri u){try(Cursor c=getContentResolver().query(u,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst()&&c.getString(0)!=null)return c.getString(0);}catch(Exception ignored){}return "Arquivo local";}
+    private void refreshSelector(){
+        updatingSelector=true;ArrayList<String> labels=new ArrayList<>();for(Uri u:playlist)labels.add(name(u));
+        ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);selector.setAdapter(a);if(!playlist.isEmpty())selector.setSelection(index,false);updatingSelector=false;
+        boolean has=!playlist.isEmpty();remove.setEnabled(has);share.setEnabled(has);trimVideo.setEnabled(has&&!exporting);trimAudio.setEnabled(has&&!exporting);extractAudio.setEnabled(has&&!exporting);
+    }
+    private void restore(){
+        try{JSONArray a=new JSONArray(prefs.getString("playlist","[]"));for(int i=0;i<a.length()&&i<MAX_ITEMS;i++){Uri u=Uri.parse(a.getString(i));boolean grant=false;for(android.content.UriPermission p:getContentResolver().getPersistedUriPermissions())if(p.isReadPermission()&&p.getUri().equals(u)){grant=true;break;}if(grant&&!playlist.contains(u))playlist.add(u);}}catch(Exception ignored){}
+        // Restore by URI, not list index: a revoked SAF grant can shift the list.
+        String previous=prefs.getString("selected_uri","");
+        int saved=prefs.getInt("index",0);
+        int found=previous.isEmpty()?-1:playlist.indexOf(Uri.parse(previous));
+        index=found>=0?found:Math.max(0,Math.min(saved,playlist.size()-1));
+        resumePosition=found>=0?Math.max(0,prefs.getInt("position",0)):0;
+    }
+    private void savePlayback(){
+        if(ready){try{resumePosition=player.getCurrentPosition();}catch(Exception ignored){}}
+        JSONArray arr=new JSONArray();for(Uri u:playlist)arr.put(u.toString());
+        prefs.edit().putString("playlist",arr.toString()).putInt("index",index).putString("selected_uri",playlist.isEmpty()?"":playlist.get(index).toString()).putInt("position",resumePosition).apply();
+    }
+    private void move(int delta){if(playlist.isEmpty())return;index=(index+delta+playlist.size())%playlist.size();resumePosition=0;refreshSelector();load(true);}
+    private void load(boolean autoplay){
+        if(playlist.isEmpty())return;ready=false;autoPlay=autoplay;player.stopPlayback();player.setVisibility(View.VISIBLE);Uri u=playlist.get(index);status.setText(name(u)+" • "+(index+1)+"/"+playlist.size());player.setVideoURI(u);savePlayback();
+    }
+    private void removeCurrent(){if(playlist.isEmpty())return;new AlertDialog.Builder(this).setTitle("Retirar da playlist?").setMessage("O arquivo original não será excluído.").setNegativeButton("Cancelar",null).setPositiveButton("Retirar",(d,w)->{Uri removed=playlist.remove(index);ready=false;player.stopPlayback();try{getContentResolver().releasePersistableUriPermission(removed,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}index=Math.max(0,Math.min(index,playlist.size()-1));resumePosition=0;refreshSelector();if(playlist.isEmpty()){player.setVisibility(View.GONE);status.setText("Playlist vazia");clock.setText("00:00 / 00:00");seek.setProgress(0);}else load(false);savePlayback();}).show();}
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null)return;
+        if(request==SELECT_IMAGE&&data.getData()!=null){ImageStudio.open(this,data.getData());return;}
+        if(request!=SELECT_MEDIA)return;
+        ArrayList<Uri> selected=new ArrayList<>();if(data.getClipData()!=null){for(int i=0;i<data.getClipData().getItemCount();i++)selected.add(data.getClipData().getItemAt(i).getUri());}else if(data.getData()!=null)selected.add(data.getData());
+        int old=playlist.size(),failed=0;for(Uri u:selected){if(playlist.contains(u)||playlist.size()>=MAX_ITEMS)continue;try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);playlist.add(u);}catch(Exception e){failed++;}}
+        if(playlist.size()>old){index=old;resumePosition=0;refreshSelector();load(true);}if(failed>0)toast(failed+" arquivo(s) não permitiram acesso permanente.");savePlayback();
+    }
+    private void edit(boolean audio,boolean full){
+        if(exporting||playlist.isEmpty())return;if(Build.VERSION.SDK_INT<29){toast("Exportação exige Android 10+");return;}
+        Uri uri=playlist.get(index);int duration=ready?player.getDuration():0;if(duration<=0){toast("Aguarde o carregamento do arquivo.");return;}
+        if(full){runExport(uri,0,duration*1000L,true);return;}
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(dp(20),dp(8),dp(20),dp(8));
+        EditText start=new EditText(this),end=new EditText(this);start.setHint("Início em segundos");end.setHint("Fim em segundos");start.setText("0");end.setText(String.format(Locale.ROOT,"%.3f",duration/1000.0));for(EditText e:new EditText[]{start,end}){e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);add(form,e);}
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(audio?"Recortar áudio WAV":"Recortar vídeo MP4").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Exportar",null).create();dialog.setOnShowListener(v->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(b->{try{double x=Double.parseDouble(start.getText().toString().replace(',','.')),y=Double.parseDouble(end.getText().toString().replace(',','.'));if(!Double.isFinite(x)||!Double.isFinite(y)||x<0||y<=x||y>duration/1000.0+0.01)throw new IllegalArgumentException();dialog.dismiss();runExport(uri,Math.round(x*1000000),Math.round(y*1000000),audio);}catch(Exception e){toast("Informe um intervalo válido.");}}));dialog.show();
+    }
+    private void runExport(Uri uri,long start,long end,boolean audio){
+        exporting=true;refreshSelector();if(ready)player.pause();status.setText("Exportando arquivo local…");
+        new Thread(()->{try{Uri out=audio?AudioTrim.trim(getApplicationContext(),uri,start,end):StudioClipTrim.trim(getApplicationContext(),uri,start,end);runOnUiThread(()->{if(isFinishing()||isDestroyed())return;exporting=false;refreshSelector();status.setText("Exportação concluída");new AlertDialog.Builder(this).setTitle("Arquivo salvo").setMessage(audio?"Music/Retro64":"Movies/Retro64").setNegativeButton("Fechar",null).setPositiveButton("Compartilhar",(d,w)->shareUri(out)).show();});}catch(Exception e){runOnUiThread(()->{if(isFinishing()||isDestroyed())return;exporting=false;refreshSelector();status.setText("Não foi possível exportar.");toast(e.getMessage()==null?"Formato não suportado.":e.getMessage());});}},"Retro64-export").start();
+    }
+    private void shareUri(Uri uri){try{String type=getContentResolver().getType(uri);Intent i=new Intent(Intent.ACTION_SEND).setType(type==null?"application/octet-stream":type).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Arquivo",uri));startActivity(Intent.createChooser(i,"Compartilhar"));}catch(Exception e){toast("Não foi possível compartilhar.");}}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    private final Runnable tick=new Runnable(){public void run(){if(ready){try{int p=player.getCurrentPosition(),d=player.getDuration();if(!dragging)seek.setProgress(p);clock.setText(time(p)+" / "+time(d));play.setText(player.isPlaying()?"Ⅱ":"▶");}catch(Exception ignored){}}handler.postDelayed(this,300);}};
     private String time(int ms){int s=Math.max(0,ms)/1000;return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60);}
-    private void move(int delta){if(playlist.isEmpty())return;index=(index+delta+playlist.size())%playlist.size();load();}
-    private void load(){ready=false;Uri uri=playlist.get(index);player.stopPlayback();player.setVisibility(View.VISIBLE);status.setText("Arquivo "+(index+1)+" de "+playlist.size());player.setVideoURI(uri);}
-    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=101||result!=RESULT_OK||data==null)return;playlist.clear();if(data.getClipData()!=null){for(int i=0;i<data.getClipData().getItemCount();i++)playlist.add(data.getClipData().getItemAt(i).getUri());}else if(data.getData()!=null)playlist.add(data.getData());index=0;if(!playlist.isEmpty())load();}
-    @Override protected void onPause(){super.onPause();if(ready)player.pause();}
+    @Override protected void onPause(){super.onPause();autoPlay=false;savePlayback();if(ready)player.pause();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);player.stopPlayback();super.onDestroy();}
 }

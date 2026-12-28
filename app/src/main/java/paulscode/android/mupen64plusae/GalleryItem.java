@@ -219,6 +219,9 @@ public class GalleryItem
             mLoadBitMapTask = new LoadBitmapTask(activity);
         }
         
+        public void dispose(){mLoadBitMapTask.Shutdown();}
+        @Override
+        public void onViewRecycled(@NonNull ViewHolder holder){mLoadBitMapTask.cancel(holder.hashCode());super.onViewRecycled(holder);}
         @Override
         public int getItemCount()
         {
@@ -263,7 +266,9 @@ public class GalleryItem
                 if (tempActivity != null) {
                     LinearLayout linearLayout = view.findViewById( R.id.galleryItem );
                     GalleryActivity activity = (GalleryActivity) tempActivity;
-
+                    tv1.setTextColor(activity.retro64CardTextColor());
+                    linearLayout.setOrientation(LinearLayout.VERTICAL);
+                    linearLayout.setBackgroundColor(android.graphics.Color.TRANSPARENT);
                     if( item.isHeading )
                     {
                         tv1.setText( item.toString().toUpperCase() );
@@ -288,9 +293,13 @@ public class GalleryItem
                         artView.setVisibility( View.VISIBLE );
 
                         artView.setImageResource( R.drawable.default_coverart );
+                        android.graphics.drawable.GradientDrawable frame=new android.graphics.drawable.GradientDrawable();
+                        frame.setCornerRadius(10*activity.getResources().getDisplayMetrics().density);
+                        frame.setColor(0xff0b251b);frame.setStroke(1,0xff26a66e);
+                        artView.setBackground(frame);artView.setClipToOutline(true);artView.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
                         //Load the real cover art in a background task
-                        mLoadBitMapTask.loadInBackGround(holder.hashCode(), item.artPath, artView);
+                        mLoadBitMapTask.loadInBackGround(holder.hashCode(), activity.retro64ArtPath(item,false), artView);
 
                         artView.getLayoutParams().width = activity.galleryWidth;
                         artView.getLayoutParams().height = (int) ( activity.galleryWidth / activity.galleryAspectRatio );
@@ -298,6 +307,21 @@ public class GalleryItem
                         LinearLayout layout = view.findViewById( R.id.info );
                         layout.getLayoutParams().width = activity.galleryWidth;
                         layout.getLayoutParams().height = (int)(activity.getResources().getDimension( R.dimen.galleryTextHeight )*item.scale);
+                        LinearLayout.LayoutParams info=(LinearLayout.LayoutParams)layout.getLayoutParams();info.weight=0;
+                        if(activity.retro64ClassicMode()){
+                            linearLayout.setOrientation(LinearLayout.HORIZONTAL);
+                            linearLayout.setGravity(Gravity.CENTER_VERTICAL);
+                            int mini=Math.round(56*activity.getResources().getDisplayMetrics().density);
+                            artView.getLayoutParams().width=mini;artView.getLayoutParams().height=(int)(mini/activity.galleryAspectRatio);
+                            info.width=0;info.height=LinearLayout.LayoutParams.WRAP_CONTENT;info.weight=1;
+                            tv1.setPadding(mini/4,0,mini/6,0);tv1.setTextSize(TypedValue.COMPLEX_UNIT_SP,15);
+                            tv1.setGravity(Gravity.CENTER_VERTICAL);
+                            if(view.getLayoutParams()!=null)view.getLayoutParams().width=ViewGroup.LayoutParams.MATCH_PARENT;
+                        }else{
+                            linearLayout.setGravity(Gravity.NO_GRAVITY);tv1.setGravity(Gravity.CENTER);
+                            if(view.getLayoutParams()!=null)view.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
+                        }
+                        layout.setLayoutParams(info);
                     }
                 }
             }
