@@ -120,3 +120,14 @@ gravar e recuperar saves. Testar em telas pequenas e com fonte ampliada.
   checkpoint (recuperar anterior); T3 desligar Bluetooth durante botão
   pressionado; T4 testar conexão com dois aparelhos pareados e jogo de 2+
   jogadores; T5 sala Wi-Fi, T6 orientação, T7 gravar vídeo/áudio.
+
+## Otimizador adaptativo — aprendizado limitado
+A inicialização automática GLideN64 só é marcada estável após três amostras
+positivas de FPS, não apenas após abrir o serviço. Uma inicialização interrompida
+seleciona 240p e mantém esse limite aprendido. Sessões locais estáveis com pelo
+menos dois minutos a 27 FPS ou mais podem experimentar um único degrau superior
+na próxima abertura, limitado por RAM/CPU/tela/temperatura. A redução por FPS ou
+calor tem prioridade. Não modifica configurações manuais, não tenta recuperar
+automaticamente ROM protegida, não altera o núcleo gráfico durante a partida e
+não envia dados nem faz commits sem revisão. Jogos de cadência nativa inferior
+podem não se qualificar para uma subida automática.

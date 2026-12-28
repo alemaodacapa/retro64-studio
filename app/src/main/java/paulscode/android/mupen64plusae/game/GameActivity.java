@@ -236,7 +236,10 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private boolean retro64BluetoothConnected,retro64BluetoothWasPlugged;
     private long retro64BluetoothStarted;
     private long retro64CheckpointAt=android.os.SystemClock.elapsedRealtime();
-    private boolean retro64Foreground;
+    private volatile boolean retro64Foreground;
+    private int retro64GoodStartupFrames;
+    private boolean retro64StartupConfirmed,retro64TrialScheduled;
+    private long retro64StableSince,retro64LastThermalCheck;
     private volatile long retro64LastFrame;
     private void retro64ChooseBluetooth(){
         if(mIsNetplayEnabled||mCoreFragment==null||!mCoreFragment.hasServiceStarted()||mGamePrefs.isControllerShared||mGlobalPrefs.useRaphnetDevicesIfAvailable){
@@ -414,6 +417,14 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)mGameSurface.getLayoutParams();p.width=Math.round(data.getSurfaceResolutionWidth()*mGamePrefs.videoSurfaceZoom/100f);p.height=Math.round(data.getSurfaceResolutionHeight()*mGamePrefs.videoSurfaceZoom/100f);retro64FitSurface(p);mGameSurface.setLayoutParams(p);
         });
     }
+    private void retro64StartupProgress(int stage,String label,boolean done){
+        runOnUiThread(()->{
+            android.widget.ProgressBar progress=findViewById(R.id.retro64GameProgress);
+            android.widget.TextView text=findViewById(R.id.retro64GameProgressLabel);
+            if(progress!=null){progress.setProgress(stage);progress.setVisibility(done?View.GONE:View.VISIBLE);}
+            if(text!=null){text.setText(label);text.setVisibility(done?View.GONE:View.VISIBLE);}
+        });
+    }
     private void retro64GameTools(){
         View viewport=findViewById(R.id.retro64GameViewport);
         if(viewport!=null)retro64ObserveViewport();
@@ -425,7 +436,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         retro64GameAds();
         paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
         retro64CaptureClock.post(retro64Tick);
-        if(retro64Recovery)android.widget.Toast.makeText(this,"Otimização: iniciando em perfil gráfico seguro",android.widget.Toast.LENGTH_LONG).show();
+        retro64StartupProgress(20,retro64Recovery?"Recuperação: perfil gráfico seguro":"Preparando configuração gráfica",false);
     }
     private LinearLayout mTrackerContainer;
 
@@ -628,7 +639,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         retro64Recovery=paulscode.android.mupen64plusae.retro.AdaptiveTuner.recovering(this,mRomMd5);
         mGamePrefs = new GamePrefs( this, mRomMd5, mRomCrc, mRomHeaderName, mRomGoodName,
             CountryCode.getCountryCode(mRomCountryCode).toString(), mAppData, mGlobalPrefs );
-        if(savedInstanceState==null)paulscode.android.mupen64plusae.retro.AdaptiveTuner.begin(this,mRomMd5);
+        retro64Recovery=retro64Recovery&&mGamePrefs.retro64AdaptiveActive&&!mIsNetplayEnabled;
+        if(savedInstanceState==null&&mGamePrefs.retro64AdaptiveActive&&!mIsNetplayEnabled)paulscode.android.mupen64plusae.retro.AdaptiveTuner.begin(this,mRomMd5);
 
         final Window window = this.getWindow();
 
@@ -886,7 +898,26 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onFpsChanged(int newValue)
     {
         if(newValue>0)retro64LastFrame=android.os.SystemClock.elapsedRealtime();
-        if(mGamePrefs!=null&&newValue>0&&newValue<18){if(++retro64LowFpsSamples>=5){paulscode.android.mupen64plusae.retro.AdaptiveTuner.observe(this,mRomMd5,mGamePrefs.verticalRenderResolution,newValue);retro64LowFpsSamples=0;}}else retro64LowFpsSamples=0;
+        if(mGamePrefs!=null&&mGamePrefs.retro64AdaptiveActive&&!mIsNetplayEnabled){
+            if(!retro64StartupConfirmed&&newValue>0){
+                retro64GoodStartupFrames++;retro64StartupProgress(Math.min(100,70+10*retro64GoodStartupFrames),"Validando primeiros quadros",retro64GoodStartupFrames>=3);
+                if(retro64GoodStartupFrames>=3){
+                retro64StartupConfirmed=true;paulscode.android.mupen64plusae.retro.AdaptiveTuner.ready(this,mRomMd5);
+                }
+            }
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(retro64Foreground&&newValue>0&&newValue<18){
+                if(++retro64LowFpsSamples>=5){paulscode.android.mupen64plusae.retro.AdaptiveTuner.observe(this,mRomMd5,mGamePrefs.verticalRenderResolution,newValue);retro64LowFpsSamples=0;}
+            }else retro64LowFpsSamples=0;
+            if(retro64Foreground&&newValue>0&&now-retro64LastThermalCheck>=10000){
+                retro64LastThermalCheck=now;
+                if(newValue>=18)paulscode.android.mupen64plusae.retro.AdaptiveTuner.observe(this,mRomMd5,mGamePrefs.verticalRenderResolution,newValue);
+            }
+            if(retro64Foreground&&newValue>=27&&!retro64EditingControls&&!retro64TrialScheduled){
+                if(retro64StableSince==0)retro64StableSince=now;
+                else if(now-retro64StableSince>=120000){retro64TrialScheduled=true;paulscode.android.mupen64plusae.retro.AdaptiveTuner.considerStable(this,mRomMd5,mGamePrefs.verticalRenderResolution);}
+            }else retro64StableSince=0;
+        }
         if(mGlobalPrefs.isFpsEnabled && mFpsOverlay != null && mCoreFragment != null)
         {
             float shaderFps = mGameSurface.getFps();
@@ -945,7 +976,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onResume()
     {
-        super.onResume();retro64Foreground=true;retro64CheckpointAt=android.os.SystemClock.elapsedRealtime();
+        super.onResume();retro64Foreground=true;retro64StableSince=0;retro64CheckpointAt=android.os.SystemClock.elapsedRealtime();
         Log.i(TAG, "onResume");
         RetroAchievementsManager.setGameLoadListener(this);
 
@@ -1797,8 +1828,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     {
         Log.i(TAG, "onCoreServiceStarted");
         if(mCoreFragment == null) return;
-        paulscode.android.mupen64plusae.retro.AdaptiveTuner.ready(this,mRomMd5);
-        runOnUiThread(()->{View progress=findViewById(R.id.retro64GameProgress);if(progress!=null)progress.setVisibility(View.GONE);});
+        if(retro64StartupConfirmed||!mGamePrefs.retro64AdaptiveActive||mIsNetplayEnabled)retro64StartupProgress(100,"Pronto",true);
+        else retro64StartupProgress(70,"Validando primeiros quadros",false);
 
         Vibrator vibrator;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {

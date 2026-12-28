@@ -15,14 +15,19 @@ public final class AdaptiveTuner {
     public static void ready(Context c,String rom){prefs(c).edit().putBoolean(key(rom)+"_failed",false).apply();}
     public static int choose(Context c,String rom,int manual){
         if(manual!=-1||!enabled(c))return manual;
+        boolean recovery=recovering(c,rom);
+        if(recovery)prefs(c).edit().putInt(key(rom)+"_limit",240).apply();
+        int nominal=nominal(c,recovery);
+        int learned=prefs(c).getInt(key(rom)+"_limit",Integer.MAX_VALUE);
+        return Math.min(nominal,learned);
+    }
+    private static int nominal(Context c,boolean recovery){
         ActivityManager am=(ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();if(am!=null)am.getMemoryInfo(m);
         int cpus=Runtime.getRuntime().availableProcessors();
         int shortSide=Math.min(c.getResources().getDisplayMetrics().widthPixels,c.getResources().getDisplayMetrics().heightPixels);
         int thermal=0;if(Build.VERSION.SDK_INT>=29){PowerManager pm=(PowerManager)c.getSystemService(Context.POWER_SERVICE);if(pm!=null)thermal=pm.getCurrentThermalStatus();}
-        int nominal=policy(m.totalMem,cpus,shortSide,m.lowMemory,thermal,recovering(c,rom));
-        int learned=prefs(c).getInt(key(rom)+"_limit",Integer.MAX_VALUE);
-        return Math.min(nominal,learned);
+        return policy(m.totalMem,cpus,shortSide,m.lowMemory,thermal,recovery);
     }
     static int policy(long bytes,int cpus,int shortSide,boolean low,int thermal,boolean recovery){
         if(recovery||low||thermal>=4)return 240;
@@ -38,6 +43,22 @@ public final class AdaptiveTuner {
         int lower=resolution>480?480:resolution>360?360:240;
         int old=prefs(c).getInt(key(rom)+"_limit",Integer.MAX_VALUE);
         if(lower<old)prefs(c).edit().putInt(key(rom)+"_limit",lower).apply();
+    }
+    static int nextHigher(int resolution,int hardwareCeiling){
+        int next=resolution<360?360:resolution<480?480:resolution<720?720:resolution;
+        return Math.max(resolution,Math.min(next,hardwareCeiling));
+    }
+    /** A stable session can raise only one step on the next launch. Never alter live GL context. */
+    public static boolean considerStable(Context c,String rom,int resolution){
+        if(!enabled(c)||resolution<240)return false;
+        int old=prefs(c).getInt(key(rom)+"_limit",Integer.MAX_VALUE);
+        // If a downshift was already learned during this session, do not undo it.
+        if(old!=resolution)return false;
+        PowerManager pm=(PowerManager)c.getSystemService(Context.POWER_SERVICE);
+        if(Build.VERSION.SDK_INT>=29&&pm!=null&&pm.getCurrentThermalStatus()>=2)return false;
+        int next=nextHigher(resolution,nominal(c,false));
+        if(next<=resolution)return false;
+        prefs(c).edit().putInt(key(rom)+"_limit",next).apply();return true;
     }
     public static void report(android.app.Activity a){
         ActivityManager am=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();if(am!=null)am.getMemoryInfo(m);
