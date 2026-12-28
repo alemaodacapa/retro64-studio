@@ -233,7 +233,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         if(findViewById(R.id.retro64GameHeader)==null)return;
         findViewById(R.id.retro64GameVideo).setOnClickListener(v->retro64StartCapture(1));findViewById(R.id.retro64GameAudio).setOnClickListener(v->retro64StartCapture(2));
         findViewById(R.id.retro64GamePhoto).setOnClickListener(v->retro64Photo(false));findViewById(R.id.retro64GameCrop).setOnClickListener(v->retro64Photo(true));
-        findViewById(R.id.retro64GameEdit).setOnClickListener(v->ActivityHelper.startManageTouchscreenProfilesActivity(this));
+        findViewById(R.id.retro64GameEdit).setOnClickListener(v->startActivity(new Intent(this,paulscode.android.mupen64plusae.profile.ManageTouchscreenProfilesActivity.class)));
         retro64GameAds();
         paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
         View host=findViewById(R.id.retro64GameViewport);host.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
