@@ -130,29 +130,65 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private boolean retro64LightMode() { return getSharedPreferences("retro64_ui", MODE_PRIVATE).getBoolean("light", false); }
     boolean retro64ClassicMode() { return retro64LibraryMode == 2; }
     int retro64CardTextColor() { return retro64LightMode() ? 0xff162c29 : 0xfff4f8fa; }
+    private final java.util.ArrayList<GalleryItem> retro64HeroItems=new java.util.ArrayList<>();
+    private int retro64HeroIndex;
+    private float retro64HeroDown;
+    private final android.os.Handler retro64HeroHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private int retro64HeroRequest;
+    private android.graphics.drawable.GradientDrawable retro64Surface(boolean light,boolean primary,boolean gold) {
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+        d.setCornerRadius(12*getResources().getDisplayMetrics().density);
+        d.setColor(gold?0xffffd34c:primary?(light?0xff08795a:0xff14e68b):(light?0xffe1f2e9:0xff0b251b));
+        d.setStroke(Math.max(1,Math.round(getResources().getDisplayMetrics().density)),gold?0xffd4a827:light?0xff14835f:0xff26a66e);
+        return d;
+    }
     private void retro64ColorChildren(View v, boolean light) {
-        if(v instanceof android.widget.Button) {
-            boolean primary=v.getId()==R.id.retro64Add || v.getId()==R.id.retro64Continue;
-            v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(primary?(light?0xff087963:0xff64dfc5):(light?0xffd1e5de:0xff202d38)));
-            ((android.widget.Button)v).setTextColor(primary?(light?0xffffffff:0xff102a28):(light?0xff162c29:0xffffffff));
-        } else if(v instanceof android.widget.ImageButton) {
-            v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(light?0xffd1e5de:0xff202d38));
-            ((android.widget.ImageButton)v).setColorFilter(light?0xff162c29:0xffffffff);
+        if(v instanceof android.widget.Button || v instanceof android.widget.ImageButton) {
+            boolean primary=v.getId()==R.id.retro64Home;
+            boolean gold=v.getId()==R.id.retro64Pro||v.getId()==R.id.retro64Premium;
+            v.setBackgroundTintList(null);
+            v.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3377ffaa),retro64Surface(light,primary,gold),null));
+            if(v instanceof android.widget.Button)((android.widget.Button)v).setTextColor(gold?0xff251c00:primary?(light?0xffffffff:0xff052419):(light?0xff112e25:0xffedfff5));
+            else ((android.widget.ImageButton)v).setColorFilter(light?0xff112e25:0xffedfff5);
         } else if(v instanceof android.widget.TextView) {
-            ((android.widget.TextView)v).setTextColor(v.getId()==R.id.retro64Brand?(light?0xff087963:0xff64dfc5):(light?0xff162c29:0xffffffff));
+            ((android.widget.TextView)v).setTextColor(v.getId()==R.id.retro64SelectedTitle?0xffffffff:(light?0xff132b21:0xfff1fff6));
         }
         if(v instanceof android.view.ViewGroup) { android.view.ViewGroup group=(android.view.ViewGroup)v; for(int i=0;i<group.getChildCount();i++) retro64ColorChildren(group.getChildAt(i),light); }
     }
     private void retro64ApplyTheme() {
-        boolean light=retro64LightMode();int surface=light?0xffebf1f0:0xff141925;
+        boolean light=retro64LightMode();int surface=light?0xfff2f8f3:0xff05130e;
         for(int id:new int[]{R.id.retro64Header,R.id.retro64Footer}) { View v=findViewById(id);if(v!=null){v.setBackgroundColor(surface);retro64ColorChildren(v,light);} }
         if(mGridView!=null){mGridView.setBackgroundColor(surface);if(mGridView.getAdapter()!=null)mGridView.getAdapter().notifyDataSetChanged();}
-        ((android.widget.Button)findViewById(R.id.retro64ThemeToggle)).setText(light?"Modo escuro":"Modo claro");
+        findViewById(R.id.retro64ThemeToggle).setContentDescription(light?"Modo escuro":"Modo claro");
+        getWindow().setStatusBarColor(surface);getWindow().setNavigationBarColor(surface);
+        View decor=getWindow().getDecorView();int flags=decor.getSystemUiVisibility();int mask=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;decor.setSystemUiVisibility(light?flags|mask:flags&~mask);
     }
     private void retro64UpdateSelection() {
         boolean selected=mSelectedItem!=null&&mSelectedItem.romUri!=null;
-        ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(selected?mSelectedItem.displayName:"Nenhum jogo");
+        ((android.widget.TextView)findViewById(R.id.retro64SelectedTitle)).setText(selected?mSelectedItem.displayName:"Importe um jogo");
         for(int id:new int[]{R.id.retro64Continue,R.id.retro64GameSettings,R.id.retro64Remove})findViewById(id).setEnabled(selected);
+        int n=retro64HeroItems.size();
+        if(selected){for(int i=0;i<n;i++){if(retro64HeroItems.get(i).md5.equals(mSelectedItem.md5)){retro64HeroIndex=i;break;}}}
+        ((android.widget.TextView)findViewById(R.id.retro64HeroPosition)).setText(n==0?"0 jogos":(retro64HeroIndex+1)+" / "+n);
+        ((android.widget.TextView)findViewById(R.id.retro64Collection)).setText("Minha coleção ("+n+")");
+        findViewById(R.id.retro64Prev).setEnabled(n>1);findViewById(R.id.retro64Next).setEnabled(n>1);
+        android.widget.ImageView art=findViewById(R.id.retro64HeroArt);art.setImageResource(R.drawable.default_coverart);art.setBackground(retro64Surface(retro64LightMode(),false,false));art.setClipToOutline(true);
+        int req=++retro64HeroRequest;
+        if(selected&&mSelectedItem.artPath!=null&&!mSelectedItem.artPath.isEmpty()){
+            final String path=mSelectedItem.artPath;
+            new Thread(()->{try{android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeFile(path,o);o.inSampleSize=1;while(o.outWidth/o.inSampleSize>1000||o.outHeight/o.inSampleSize>720)o.inSampleSize*=2;o.inJustDecodeBounds=false;android.graphics.Bitmap b=android.graphics.BitmapFactory.decodeFile(path,o);retro64HeroHandler.post(()->{if(!isDestroyed()&&req==retro64HeroRequest&&b!=null)art.setImageBitmap(b);});}catch(Exception ignored){}},"Retro64-cover").start();
+        }
+    }
+    private void retro64StepHero(int step){
+        int n=retro64HeroItems.size();if(n==0)return;
+        retro64HeroIndex=(retro64HeroIndex+step+n)%n;mSelectedItem=retro64HeroItems.get(retro64HeroIndex);retro64UpdateSelection();
+    }
+    private void retro64PremiumPreview(){new androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Retro64 Studio Premium").setMessage("Licença vitalícia planejada: R$ 5,00. Sem anúncios. Compras ainda desativadas durante os testes.").setPositiveButton("Fechar",null).show();}
+    private void retro64Mode(int mode){
+        retro64LibraryMode=mode;getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putInt("library_mode",mode).apply();retro64UpdateModeLabel();mCurrentVisiblePosition=0;refreshGridAsync();
+    }
+    private void retro64HeroOrientation(){
+        findViewById(R.id.retro64Hero).setVisibility(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?View.GONE:View.VISIBLE);
     }
     private void retro64ConfirmRemove() {
         if(mSelectedItem==null||mSelectedItem.romUri==null)return;
@@ -232,7 +268,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         String[] modes = {"Carrossel", "Grade", "Lista"};
 
-        button.setText(retro64LibraryMode == 0 ? "Ver lista clássica" : "Ver carrossel");
+        button.setText(retro64LibraryMode == 2 ? "▦ Grade" : "★ Clássicos");
     }
 
     private DrawerLayout mDrawerLayout = null;
@@ -476,7 +512,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         retro64LibraryMode = getSharedPreferences(
             "retro64_ui", MODE_PRIVATE
-        ).getInt("library_mode", 0);
+        ).getInt("library_mode", 1);
 
         if (retro64LibraryMode < 0 ||
             retro64LibraryMode > 2)
@@ -484,7 +520,18 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         retro64UpdateModeLabel();
         retro64ApplyTheme();
+        retro64HeroOrientation();
         retro64UpdateSelection();
+        findViewById(R.id.retro64Prev).setOnClickListener(v->retro64StepHero(-1));
+        findViewById(R.id.retro64Next).setOnClickListener(v->retro64StepHero(1));
+        findViewById(R.id.retro64HeroArt).setOnClickListener(v->{if(mSelectedItem!=null)onGalleryItemLongClick(mSelectedItem);});
+        findViewById(R.id.retro64HeroArt).setOnTouchListener((v,e)->{if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){retro64HeroDown=e.getX();return true;}if(e.getAction()==android.view.MotionEvent.ACTION_UP){float delta=e.getX()-retro64HeroDown;if(Math.abs(delta)>40*getResources().getDisplayMetrics().density)retro64StepHero(delta<0?1:-1);else v.performClick();return true;}return true;});
+        findViewById(R.id.retro64Pro).setOnClickListener(v->retro64PremiumPreview());
+        findViewById(R.id.retro64Premium).setOnClickListener(v->retro64PremiumPreview());
+        findViewById(R.id.retro64Media).setOnClickListener(v->retro64OpenMiniStudio());
+        findViewById(R.id.retro64Games).setOnClickListener(v->retro64Mode(0));
+        findViewById(R.id.retro64NavGames).setOnClickListener(v->retro64Mode(0));
+        findViewById(R.id.retro64Home).setOnClickListener(v->retro64Mode(1));
         findViewById(R.id.retro64ThemeToggle).setOnClickListener(v->{getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putBoolean("light",!retro64LightMode()).apply();retro64ApplyTheme();});
         findViewById(R.id.retro64Remove).setOnClickListener(v->retro64ConfirmRemove());
         retro64Consent();
@@ -497,7 +544,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         findViewById(R.id.retro64LibraryMode)
             .setOnClickListener(v -> {
                 retro64LibraryMode =
-                    retro64LibraryMode == 0 ? 2 : 0;
+                    retro64LibraryMode == 2 ? 1 : 2;
 
                 getSharedPreferences(
                     "retro64_ui", MODE_PRIVATE
@@ -830,6 +877,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         super.onConfigurationChanged( newConfig );
         mDrawerToggle.onConfigurationChanged( newConfig );
         retro64RefreshAds(com.google.android.ump.UserMessagingPlatform.getConsentInformation(this));
+        retro64HeroOrientation();
         mGridView.post(()->{if(!isFinishing())refreshGridAsync();});
     }
 
@@ -1340,6 +1388,11 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             layoutManager.setOrientation(
                 RecyclerView.HORIZONTAL);
         }
+        else if (retro64LibraryMode == 1)
+        {
+            galleryColumns=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?5:3;
+            galleryWidth=Math.max(1,(width-mGridView.getPaddingLeft()-mGridView.getPaddingRight())/galleryColumns-galleryHalfSpacing*2);
+        }
         else if (retro64LibraryMode == 2)
         {
             galleryColumns = 1;
@@ -1356,6 +1409,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         List<GalleryItem> galleryItems = items;
         mGridView.setAdapter( new GalleryItem.Adapter( this, items ) );
+        retro64HeroItems.clear();java.util.HashSet<String> seen=new java.util.HashSet<>();for(GalleryItem candidate:galleryItems)if(candidate.romUri!=null&&seen.add(candidate.md5))retro64HeroItems.add(candidate);
+        retro64HeroIndex=0;
         GalleryItem selected = null;
         for (GalleryItem candidate : galleryItems) {
             if (candidate.romUri == null) continue;
