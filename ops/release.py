@@ -179,7 +179,7 @@ def db_backup(source, backup_dir):
     os.close(fd)
     tmp = Path(tmp)
     try:
-        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=10) as src, sqlite3.connect(tmp) as dst:
+        with contextlib.closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=10)) as src, contextlib.closing(sqlite3.connect(tmp)) as dst:
             src.backup(dst)
             if dst.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise ValueError("backup failed SQLite integrity check")
@@ -200,7 +200,7 @@ def restore_candidate(backup, output):
     fd = os.open(output, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     os.close(fd)
     try:
-        with sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True) as src, sqlite3.connect(output) as dst:
+        with contextlib.closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as src, contextlib.closing(sqlite3.connect(output)) as dst:
             src.backup(dst)
             if dst.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                 raise ValueError("restore failed SQLite integrity check")
@@ -208,6 +208,30 @@ def restore_candidate(backup, output):
     except BaseException:
         output.unlink(missing_ok=True)
         raise
+
+BACKUP_NAME = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[0-9]+-([a-f0-9]{12})\.sqlite$")
+def backup_cycle(database, backup_dir, keep=14):
+    """Cron-friendly snapshot, restore drill and bounded retention of managed backups.
+    No production database is replaced; unrelated files are never removed.
+    """
+    if not isinstance(keep,int) or not 2 <= keep <= 365:
+        raise ValueError("keep must be between 2 and 365")
+    with locked(backup_dir) as root:
+        new = db_backup(database, root)
+        with tempfile.TemporaryDirectory(prefix=".restore-drill-", dir=root) as work:
+            # TemporaryDirectory is private; a complete restore tests readability.
+            restore_candidate(new, Path(work) / "candidate.sqlite")
+        managed = []
+        for file in root.iterdir():
+            match = BACKUP_NAME.fullmatch(file.name)
+            if match and not file.is_symlink() and file.is_file():
+                if digest(file).startswith(match.group(1)):
+                    managed.append(file)
+        managed.sort(key=lambda p: p.name, reverse=True)
+        for old in managed[keep:]:
+            if old != new:
+                old.unlink()
+        return new
 
 def activate(root, release, database=None, backup_dir=None):
     check_id(release)
@@ -253,12 +277,14 @@ def main():
     for parser in (a, r):
         parser.add_argument("--database"); parser.add_argument("--backup-dir")
     b = sub.add_parser("backup"); b.add_argument("--database", required=True); b.add_argument("--backup-dir", required=True)
+    m = sub.add_parser("backup-cycle"); m.add_argument("--database", required=True); m.add_argument("--backup-dir", required=True); m.add_argument("--keep",type=int,default=14)
     c = sub.add_parser("restore-candidate"); c.add_argument("--backup", required=True); c.add_argument("--output", required=True)
     arg = p.parse_args()
     if arg.command == "stage": print(stage(arg.root, arg.package, arg.sha256, arg.release))
     elif arg.command == "activate": print(activate(arg.root, arg.release, arg.database, arg.backup_dir))
     elif arg.command == "rollback": print(rollback(arg.root, arg.database, arg.backup_dir))
     elif arg.command == "backup": print(db_backup(arg.database, arg.backup_dir))
+    elif arg.command == "backup-cycle": print(backup_cycle(arg.database,arg.backup_dir,arg.keep))
     else: print(restore_candidate(arg.backup, arg.output))
 
 if __name__ == "__main__":

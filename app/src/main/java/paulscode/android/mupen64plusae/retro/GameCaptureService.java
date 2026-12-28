@@ -45,9 +45,6 @@ public class GameCaptureService extends Service {
             if(projection==null)throw new IOException("Captura não autorizada");
             projection.registerCallback(new MediaProjection.Callback(){@Override public void onStop(){capturing=false;}},main);
             int w=intent.getIntExtra("width",1280), h=intent.getIntExtra("height",720), density=intent.getIntExtra("density",240);
-            // Preserve orientation/aspect and cap long side to Full HD.
-            double scale=Math.min(1.0,Math.min(1920.0/Math.max(w,h),1080.0/Math.min(w,h)));
-            w=Math.max(2,((int)(w*scale)/2)*2);h=Math.max(2,((int)(h*scale)/2)*2);
             final int width=w,height=h;
             capturing=true;
             worker=new Thread(()->record(width,height,density),"Retro64-Capture");
@@ -65,14 +62,20 @@ public class GameCaptureService extends Service {
         File temp=new File(getCacheDir(),"retro64-"+System.currentTimeMillis()+".mp4");
         boolean muxStarted=false, saved=false;
         try{
-            MediaFormat vf=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,w,h);
-            vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-            vf.setInteger(MediaFormat.KEY_BIT_RATE,12_000_000);vf.setInteger(MediaFormat.KEY_FRAME_RATE,60);vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
             vc=MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
             MediaCodecInfo.VideoCapabilities caps=vc.getCodecInfo().getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).getVideoCapabilities();
-            int fps=60;while(!caps.areSizeAndRateSupported(w,h,fps)&&fps>30)fps-=30;
-            if(!caps.areSizeAndRateSupported(w,h,fps))throw new IOException("Resolução não suportada pelo codificador");
-            vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);vc.configure(vf,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);surface=vc.createInputSurface();vc.start();
+            CaptureProfile profile=CaptureProfile.choose(w,h,caps.getWidthAlignment(),caps.getHeightAlignment(),(pw,ph,pf)->{
+                try{return caps.areSizeAndRateSupported(pw,ph,pf);}catch(IllegalArgumentException ignored){return false;}
+            });
+            if(profile==null)throw new IOException("Nenhum perfil de vídeo suportado pelo codificador");
+            w=profile.width;h=profile.height;int fps=profile.fps;
+            MediaFormat vf=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,w,h);
+            vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+            int bitrate=(int)Math.min(12_000_000,Math.max(1_000_000,12_000_000L*w*h*fps/(1920L*1080*60)));
+            vf.setInteger(MediaFormat.KEY_BIT_RATE,caps.getBitrateRange().clamp(bitrate));
+            vf.setInteger(MediaFormat.KEY_FRAME_RATE,fps);vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
+            vc.configure(vf,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);surface=vc.createInputSurface();vc.start();
+            notifyUser("Gravação: "+w+" × "+h+" · alvo "+fps+" FPS");
             final int sampleRate=44100;
             MediaFormat af=MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC,sampleRate,2);
             af.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC);af.setInteger(MediaFormat.KEY_BIT_RATE,128000);

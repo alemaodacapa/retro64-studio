@@ -140,3 +140,25 @@ automaticamente reprodução após a Activity sair de primeiro plano.
 Testar em aparelho com mídia própria: importar várias faixas, trocar, girar tela,
 voltar à biblioteca/reabrir e revogar autorização de uma faixa; confirmar que
 a faixa correta e o ponto de reprodução retornam.
+
+## Backup periódico privado
+O comando backup-cycle cria snapshot consistente de SQLite, testa a restauração
+em diretório privado descartável e conserva os 14 snapshots gerenciados mais
+recentes por padrão. A retenção só ocorre após novo snapshot restaurável, e não
+apaga arquivos alheios ou arquivos com hash divergente. Não restaura em cima do
+banco ativo. Instalar o utilitário por SSH administrativo e cadastrar no cron
+da Hostinger (ajustar paths e confirmar Python 3; não executar como root):
+```cron
+15 3 * * * /usr/bin/timeout 300 /usr/bin/python3 "$HOME/retro64-private/release.py" backup-cycle --database "$HOME/retro64-private/premium-v2.sqlite" --backup-dir "$HOME/retro64-private/daily-backups" --keep 14
+```
+Usar diretório dedicado 0700 fora do webroot. Agendamento ainda não instalado;
+verificar restauração e manter cópia externa independente antes de usar em produção.
+
+## Captura adaptável
+O gravador escolhe tamanho alinhado ao encoder, conserva a proporção dentro do
+limite Full HD, sem aumentar a resolução da tela, e solicita 60/30/24 FPS
+conforme as capacidades anunciadas pelo codec. Se Full HD não é aceito, tenta
+720p, 540p e 360p máximos. Ajusta bitrate ao tamanho e limites do encoder e
+mostra o perfil selecionado. FPS efetivo depende do Android e da emulação.
+Teste físico deve confirmar arquivos MP4, trilha interna, duração e fluidez;
+não é promessa de 60 FPS constantes.

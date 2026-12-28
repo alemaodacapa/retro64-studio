@@ -65,6 +65,22 @@ class ReleaseTests(unittest.TestCase):
     def test_duplicate_member_rejected(self):
         sha = self.make([("a",b"1",tarfile.REGTYPE),("a",b"2",tarfile.REGTYPE)])
         with self.assertRaises(ValueError): release.stage(self.root, self.package, sha,"duplicate")
+    def test_backup_cycle_retention_and_restore(self):
+        db = Path(self.tmp.name) / "app.sqlite"
+        with sqlite3.connect(db) as c:
+            c.execute("CREATE TABLE sample (n INTEGER)")
+            c.execute("INSERT INTO sample VALUES(1)")
+        bd = release.private_dir(self.root / "daily")
+        unrelated = bd / "manual-backup.sqlite"
+        unrelated.write_bytes(b"do not delete")
+        snapshots = [release.backup_cycle(db, bd, 2) for _ in range(3)]
+        self.assertFalse(snapshots[0].exists())
+        self.assertTrue(snapshots[1].exists())
+        self.assertTrue(snapshots[2].exists())
+        self.assertEqual(unrelated.read_bytes(), b"do not delete")
+        with sqlite3.connect(snapshots[2]) as c:
+            self.assertEqual(c.execute("SELECT n FROM sample").fetchone(),(1,))
+        with self.assertRaises(ValueError): release.backup_cycle(db,bd,1)
     def test_sqlite_backup_restore_and_pre_activation_backup(self):
         db = Path(self.tmp.name) / "app.sqlite"
         with sqlite3.connect(db) as c:
