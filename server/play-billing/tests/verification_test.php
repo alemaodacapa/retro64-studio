@@ -39,7 +39,7 @@ check($verifier->verify($receipt,$signature) === ['state'=>'verified','acknowled
 $result['acknowledgementState']='ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED';
 check($verifier->verify($receipt,$signature)['acknowledgement_required']===false,'already acknowledged');
 $before=$calls;
-check($verifier->verify(str_replace($token,'another-token',$receipt),$signature)['state']==='invalid_receipt' && $calls===$before,'altered token rejected without API lookup');
+check($verifier->verify(str_replace('fake-token.abc','another-token',$receipt),$signature)['state']==='invalid_receipt' && $calls===$before,'altered token rejected without API lookup');
 check($verifier->verify($receipt,'invalid')['state']==='invalid_receipt','malformed signature rejected');
 $wrong=json_encode(['packageName'=>'br.com.other.app','productId'=>GooglePlayVerifier::PRODUCT,'purchaseToken'=>$token],JSON_THROW_ON_ERROR);
 openssl_sign($wrong,$rawWrong,$key,OPENSSL_ALGO_SHA1);
