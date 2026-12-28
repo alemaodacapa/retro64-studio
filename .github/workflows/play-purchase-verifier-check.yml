@@ -1,0 +1,23 @@
+name: Check isolated Google Play purchase verifier
+on:
+  push:
+    branches: [play-billing-server-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax and synthetic receipt tests (no credentials)
+        run: |
+          set -euo pipefail
+          if ! command -v php >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y php-cli php-curl
+          fi
+          php -l server/play-billing/GooglePlayVerifier.php
+          php -l server/play-billing/tests/verification_test.php
+          php server/play-billing/tests/verification_test.php
