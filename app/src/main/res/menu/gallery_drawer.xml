@@ -6,6 +6,7 @@
         android:id="@+id/menuItem_refreshRoms"
         android:icon="@drawable/ic_controller"
         android:title="@string/menuItem_refreshRoms"/>
+    <item android:id="@+id/retro64RemoteController" android:icon="@drawable/ic_controller" android:title="Usar celular como controle Bluetooth"/>
     <item
         android:id="@+id/menuItem_settings"
         android:icon="@drawable/ic_settings"

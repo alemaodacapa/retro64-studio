@@ -77,4 +77,6 @@
         android:icon="@drawable/ic_about"
         android:title="@string/menuItem_achievements"/>
 
+    <item android:id="@+id/retro64BluetoothHost" android:icon="@drawable/ic_users" android:title="Bluetooth · conectar jogador 2"/>
+    <item android:id="@+id/retro64BluetoothStop" android:title="Bluetooth · desconectar controle"/>
 </menu>

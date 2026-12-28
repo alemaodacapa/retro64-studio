@@ -19,6 +19,12 @@ class LayoutTest(unittest.TestCase):
         self.assertNotIn(node(root,"retro64GameEdit"),list(viewport.iter()))
         self.assertNotIn(node(root,"retro64GameEditCancel"),list(viewport.iter()))
         self.assertEqual(node(root,"retro64GameEditCancel").get(VIS),"gone")
+    def test_landscape_game_and_controls_are_separate(self):
+        root=E.parse(RES/"layout-land/game_activity.xml").getroot()
+        pane=node(root,"retro64LandscapeLayout")
+        self.assertIn(node(root,"retro64GameViewport"),list(pane))
+        self.assertIn(node(root,"gameOverlay"),list(pane))
+        self.assertNotIn(node(root,"gameOverlay"),list(node(root,"retro64GameViewport").iter()))
     def test_all_new_icons_are_xml(self):
         icons=list((RES/"drawable").glob("retro64_icon_*.xml"))
         self.assertGreaterEqual(len(icons),9)

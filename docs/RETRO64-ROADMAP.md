@@ -88,3 +88,35 @@ Aceite em aparelho: importar ROMs próprias, conferir capa/cache e banner local,
 rolar coleção com 1/6/20 ROMs, alternar tema e orientação, editar A/Z/analógico,
 cancelar e salvar, reiniciar e verificar posições, confirmar pausa/retomada,
 gravar e recuperar saves. Testar em telas pequenas e com fonte ampliada.
+
+## Estabilidade, progresso e conexão local
+- Checkpoints automáticos a cada dois minutos durante emulação local ativa, ao
+  sair para segundo plano e ao encerrar. Não são feitos durante netplay.
+- Operações nativas de salvamento serializadas; intervalo de 20 s para uma
+  conclusão. Falha ou interrupção não cria confirmação de integridade. Uma
+  falha de timeout bloqueia novos writes até reiniciar o núcleo, evitando
+  associar o callback atrasado a um arquivo diferente.
+- Novos checkpoints têm nomes exclusivos, marcador com tamanho e SHA-256;
+  a retomada seleciona o último arquivo completo e íntegro. Compatibilidade
+  com estados antigos não implica que seja possível verificar seu conteúdo.
+  A retenção não remove checkpoints válidos quando a opção está desativada.
+  A cópia externa via SAF não apaga mais as cópias anteriores ou a fonte local;
+  a retenção de cópias externas e a restauração integral ainda precisam ser
+  homologadas. Isso pode temporariamente consumir mais espaço no armazenamento.
+- Controle remoto Bluetooth: ambos os Android precisam da mesma revisão.
+  Parear no sistema, escolher "Bluetooth · conectar jogador 2" no menu do jogo
+  no primeiro aparelho, escolher "Usar celular como controle Bluetooth" no
+  menu da biblioteca do segundo, selecionar o aparelho. RFCOMM seguro limitado
+  ao peer selecionado; somente estados de botões/eixos. Ao desconectar ou ficar
+  sem pacotes a entrada é neutralizada e a configuração anterior é restaurada.
+  Requer Nearby devices no Android 12+; não usa descoberta ativa, localização,
+  arquivos ou conexão de internet. Não funciona junto com netplay/raphnet.
+- Netplay Wi-Fi: criar/entrar em sala pelo menu de cada ROM; use mesma rede
+  local (ou hotspot) e ROM de mesma revisão/MD5. Núcleo existente, sem prova
+  de jogabilidade com dois aparelhos ainda.
+- Paisagem: área de vídeo à esquerda e controles em painel separado à direita;
+  sem cabeçalho de captura ou publicidade. Retrato conserva o editor.
+- Teste de aceitação físico: T1 salvar, sair, retornar; T2 interromper durante
+  checkpoint (recuperar anterior); T3 desligar Bluetooth durante botão
+  pressionado; T4 testar conexão com dois aparelhos pareados e jogo de 2+
+  jogadores; T5 sala Wi-Fi, T6 orientação, T7 gravar vídeo/áudio.

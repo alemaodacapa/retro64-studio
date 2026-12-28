@@ -1051,6 +1051,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     @Override
     public boolean onOptionsItemSelected( MenuItem item )
     {
+        if(item.getItemId()==R.id.retro64RemoteController){startActivity(new Intent(this,paulscode.android.mupen64plusae.retro.RemoteControllerActivity.class));return true;}
         if (item.getItemId() == R.id.menuItem_refreshRoms) {
             Intent intent = new Intent(this, ScanRomsActivity.class);
             mLaunchScanRoms.launch(intent);

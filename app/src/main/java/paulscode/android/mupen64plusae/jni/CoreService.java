@@ -211,8 +211,9 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
                 if (quitMessage) {
 
-                    //Stop the service immediately
-                    forceExit();
+                    // Preserve progress when exiting from the notification.
+                    if(!mUsingNetplay&&mGlobalPrefs!=null&&mGlobalPrefs.maxAutoSaves>0)autoSaveState(true);
+                    else shutdownEmulator();
                 }
             }
         }
@@ -266,76 +267,74 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         }
     }
 
+    // All native save requests share the same completion callback. Never overlap them.
+    private SaveOperation mSaveOperation;
+    private boolean mSaveUnavailable;
+    private boolean mExitAfterSave;
+    private final class SaveOperation implements CoreInterface.OnStateCallbackListener {
+        final String checkpoint;
+        final Runnable timeout=()->finishSave(this,false,true);
+        SaveOperation(String checkpoint){this.checkpoint=checkpoint;}
+        @Override public void onStateCallback(int paramChanged,int newValue){
+            if(paramChanged==CoreTypes.m64p_core_param.M64CORE_STATE_SAVECOMPLETE.ordinal())
+                mShutdownHandler.post(()->finishSave(this,newValue==1,false));
+        }
+    }
+    private void finishSave(SaveOperation operation,boolean success,boolean timedOut){
+        if(mSaveOperation!=operation)return;
+        mShutdownHandler.removeCallbacks(operation.timeout);
+        mCoreInterface.removeOnStateCallbackListener(operation);
+        mSaveOperation=null;
+        if(timedOut){mSaveUnavailable=true;Log.w(TAG,"Save timeout; keeping earlier complete checkpoints");}
+        if(success&&operation.checkpoint!=null){
+            try{
+                if(paulscode.android.mupen64plusae.retro.AutoSaveFiles.markComplete(new File(operation.checkpoint)))
+                    mGameDataManager.clearOldest();
+            }catch(IOException e){Log.w(TAG,"Could not commit checkpoint",e);}
+        }
+        if(mExitAfterSave){
+            if(operation.checkpoint==null&&!timedOut&&!mSaveUnavailable){
+                // Manual save finished first: queue the last automatic checkpoint.
+                autoSaveState(true);
+            }else{mExitAfterSave=false;shutdownEmulator();}
+        }
+    }
+    private void beginSave(String checkpoint,Runnable command){
+        SaveOperation operation=new SaveOperation(checkpoint);
+        mSaveOperation=operation;
+        mCoreInterface.addOnStateCallbackListener(operation);
+        mShutdownHandler.postDelayed(operation.timeout,20000);
+        try{command.run();}
+        catch(RuntimeException e){Log.w(TAG,"Native save failed",e);finishSave(operation,false,true);}
+    }
     void autoSaveState(final boolean shutdownOnFinish)
     {
-        final String latestSave = mGameDataManager.getAutoSaveFileName();
-
-        // Auto-save in case device doesn't resume properly (e.g. OS kills process, battery dies, etc.)
-
-        Log.i(TAG, "Saving file: " + latestSave);
-
-        if (shutdownOnFinish)
-        {
-            mLastFpsChangedTime = System.currentTimeMillis() / 1000L;
-            mFpsCangedHandler.removeCallbacks(mLastFpsChangedChecker);
-            mFpsCangedHandler.postDelayed(mLastFpsChangedChecker, 500);
-
-            mIsShuttingDown = true;
-
+        if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(()->autoSaveState(shutdownOnFinish));return;}
+        if(shutdownOnFinish){
+            mExitAfterSave=true;mIsShuttingDown=true;
             mCoreInterface.setVolume(0);
-
-            Log.e(TAG, "Autosave started");
+        }else if(mIsShuttingDown)return;
+        if(mGameDataManager==null||mUsingNetplay||mSaveUnavailable||mCoreInterface.emuGetState()==CoreTypes.m64p_emu_state.M64EMU_STOPPED){
+            if(shutdownOnFinish){mExitAfterSave=false;shutdownEmulator();}return;
         }
-
-        CoreInterface.OnStateCallbackListener saveComplete = new CoreInterface.OnStateCallbackListener() {
-            @Override
-            public void onStateCallback(int paramChanged, int newValue) {
-                if (paramChanged == CoreTypes.m64p_core_param.M64CORE_STATE_SAVECOMPLETE.ordinal()) {
-                    Log.e(TAG, "Save completed: " + latestSave);
-
-                    //newValue == 1, then it was successful
-                    if (newValue == 1) {
-                        try {
-                            if (!new File(latestSave + "." + COMPLETE_EXTENSION).createNewFile()) {
-                                Log.e(TAG, "Unable to save file due to file write failure: " + latestSave);
-                            }
-                        } catch (IOException e) {
-                            Log.e(TAG, "Unable to save file due to file write failure: " + latestSave);
-                        }
-                    } else {
-                        Log.e(TAG, "Unable to save file due to bad return: " + latestSave);
-                    }
-
-                    final CoreInterface.OnStateCallbackListener saveCompleteListener = this;
-
-                    // Don't do this on teh same thread since the core doesn't like to be called
-                    // back to again on a call back
-                    mShutdownHandler.postDelayed(() -> {
-                        mCoreInterface.removeOnStateCallbackListener(this);
-
-                        if (shutdownOnFinish) {
-                            shutdownEmulator();
-                        }
-                    }, 500);
-
-                } else {
-                    Log.i(TAG, "Param changed = " + paramChanged + " value = " + newValue);
-                }
-            }
-        };
-
-        mCoreInterface.addOnStateCallbackListener(saveComplete);
-
-        RetroAchievementsManager.saveProgress(latestSave);
-        mCoreInterface.emuSaveFile( latestSave );
+        if(mSaveOperation!=null)return;
+        final String latestSave=mGameDataManager.getAutoSaveFileName();
+        beginSave(latestSave,()->{
+            RetroAchievementsManager.saveProgress(latestSave);
+            mCoreInterface.emuSaveFile(latestSave);
+        });
     }
-
+    private boolean manualSaveAllowed(){
+        if(mSaveOperation==null&&!mSaveUnavailable&&!mIsShuttingDown&&!mUsingNetplay)return true;
+        android.widget.Toast.makeText(this,"Salvamento ocupado ou indisponível. Tente novamente.",android.widget.Toast.LENGTH_SHORT).show();
+        return false;
+    }
     void saveState(String filename)
     {
-        File currentSaveStateFile = new File( mGamePrefs.getUserSaveDir() + "/" + filename );
-        String path = currentSaveStateFile.getAbsolutePath();
-        RetroAchievementsManager.saveProgress(path);
-        mCoreInterface.emuSaveFile( path );
+        if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(()->saveState(filename));return;}
+        if(!manualSaveAllowed())return;
+        String path=new File(mGamePrefs.getUserSaveDir(),filename).getAbsolutePath();
+        beginSave(null,()->{RetroAchievementsManager.saveProgress(path);mCoreInterface.emuSaveFile(path);});
     }
 
     void pauseEmulator()
@@ -400,18 +399,25 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
     void saveSlot()
     {
-        RetroAchievementsManager.saveProgress(mGamePrefs.getUserSaveDir() + "/slot" + mCoreInterface.emuGetSlot());
-        mCoreInterface.emuSaveSlot();
+        if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(this::saveSlot);return;}
+        if(!manualSaveAllowed())return;
+        beginSave(null,()->{RetroAchievementsManager.saveProgress(mGamePrefs.getUserSaveDir() + "/slot" + mCoreInterface.emuGetSlot());mCoreInterface.emuSaveSlot();});
     }
 
     void loadSlot()
     {
+        if(mSaveOperation!=null||mIsShuttingDown||mUsingNetplay)return;
         RetroAchievementsManager.loadProgress(mGamePrefs.getUserSaveDir() + "/slot" + mCoreInterface.emuGetSlot());
         mCoreInterface.emuLoadSlot();
     }
 
     void loadState(File file)
     {
+        if(mSaveOperation!=null||mIsShuttingDown||mUsingNetplay)return;
+        if(file!=null&&new File(mGamePrefs.getAutoSaveDir()).equals(file.getParentFile())&&!paulscode.android.mupen64plusae.retro.AutoSaveFiles.isComplete(file)){
+            android.widget.Toast.makeText(this,"Checkpoint incompleto. Escolha outro salvamento.",0).show();return;
+        }
+        if(file==null||!file.isFile()||file.length()==0)return;
         RetroAchievementsManager.loadProgress(file.getAbsolutePath());
         mCoreInterface.emuLoadFile( file.getAbsolutePath() );
     }
@@ -741,11 +747,10 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                 }
 
                 if (!mIsShuttingDown) {
-                    if (!mIsRestarting)
+                    if (!mIsRestarting && !mUsingNetplay)
                     {
                         final String latestSave = mGameDataManager.getLatestAutoSave();
-                        RetroAchievementsManager.loadProgress(latestSave);
-                        mCoreInterface.emuLoadFile(latestSave);
+                        if(latestSave!=null){RetroAchievementsManager.loadProgress(latestSave);mCoreInterface.emuLoadFile(latestSave);}
                     }
 
                     // This call blocks until emulation is stopped
@@ -832,26 +837,15 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             destLocation = FileUtil.createFolderIfNotPresent(getApplicationContext(), destLocation, gameDataFolder.getName());
             if (destLocation != null) {
 
-                // Delete the autosaves folder before copying, otherwise the autosaves accumulate
-                DocumentFile gameFolder = destLocation.findFile(mGamePrefs.getGameDataDirName());
-                if (gameFolder != null) {
-                    DocumentFile autoSaveFolder = gameFolder.findFile(GamePrefs.AUTO_SAVES_DIR);
-                    if (autoSaveFolder != null) {
-                        autoSaveFolder.delete();
-                    }
-                }
-
+                // Keep earlier external checkpoints until independently verified retention is available.
                 boolean copySuccess = FileUtil.copyFolder(getApplicationContext(), new File(mGamePrefs.getGameDataDir()), destLocation);
 
                 copySuccess = copySuccess && FileUtil.copyFilesThatStartWith(getApplicationContext(), gameDataFolder, destLocation, mRomGoodName);
                 copySuccess = copySuccess && FileUtil.copyFilesThatStartWith(getApplicationContext(), gameDataFolder, destLocation, mRomHeaderName);
 
-                // Delete the old folder if copy was successful
-                if (copySuccess) {
-                    FileUtil.deleteFolder(new File(mGamePrefs.getGameDataDir()));
-                    FileUtil.deleteFileFilter(gameDataFolder, mRomGoodName);
-                    FileUtil.deleteFileFilter(gameDataFolder, mRomHeaderName);
-                }
+                // SAF providers may partially write files even when the copy helper reports success.
+                // Retain the local source; the checksum marker prevents loading a damaged imported state.
+                if(!copySuccess)Log.w(TAG,"External backup incomplete; local saves retained");
             }
         }
     }
@@ -1234,3 +1228,4 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         }
     }
 }
+

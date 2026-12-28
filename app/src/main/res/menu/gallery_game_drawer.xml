@@ -14,12 +14,12 @@
     <item
         android:id="@+id/menuItem_connectNetplayServer" android:visible="false"
         android:icon="@drawable/ic_users"
-        android:title="@string/actionConnectNetplay_title"
+        android:title="Entrar em sala Wi-Fi"
         android:titleCondensed="@string/actionConnectNetplay_summary"/>
     <item
         android:id="@+id/menuItem_startNetplayServer" android:visible="false"
         android:icon="@drawable/ic_users"
-        android:title="@string/actionStartNetplay_title"
+        android:title="Criar sala Wi-Fi"
         android:titleCondensed="@string/actionStartNetplay_summary"/>
     <item android:id="@+id/retro_cover" android:title="Escolher capa local" android:icon="@drawable/ic_picture"/>
     <item

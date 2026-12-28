@@ -73,6 +73,7 @@
 
         <service android:name="paulscode.android.mupen64plusae.retro.GameCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>
         <service android:name="paulscode.android.mupen64plusae.retro.AudioCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>
+        <activity android:name="paulscode.android.mupen64plusae.retro.RemoteControllerActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" android:label="Controle Bluetooth"/>
         <activity android:name="paulscode.android.mupen64plusae.Retro64StudioActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name="paulscode.android.mupen64plusae.SplashActivity"
