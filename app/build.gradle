@@ -28,7 +28,7 @@ android {
         debug {
             minifyEnabled false
             jniDebuggable true
-            applicationIdSuffix ".classicpreview"
+            applicationIdSuffix (project.findProperty("retro64PreviewSuffix") ?: ".classicpreview")
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {
                 debugSymbolLevel = 'FULL'

@@ -6,7 +6,7 @@ import android.os.Build;
 import android.os.PowerManager;
 /** Local adaptive policy; no model downloads, ROM changes, telemetry, or GitHub credentials. */
 public final class AdaptiveTuner {
-    private static SharedPreferences prefs(Context c){return c.getSharedPreferences("retro64_adaptive",Context.MODE_PRIVATE);}
+    private static SharedPreferences prefs(Context c){return c.getSharedPreferences("retro64_adaptive",Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);}
     public static boolean enabled(Context c){return prefs(c).getBoolean("enabled",true);}
     public static void setEnabled(Context c,boolean value){prefs(c).edit().putBoolean("enabled",value).apply();}
     private static String key(String rom){return "g_"+(rom==null?"unknown":rom);}
@@ -38,6 +38,14 @@ public final class AdaptiveTuner {
         int lower=resolution>480?480:resolution>360?360:240;
         int old=prefs(c).getInt(key(rom)+"_limit",Integer.MAX_VALUE);
         if(lower<old)prefs(c).edit().putInt(key(rom)+"_limit",lower).apply();
+    }
+    public static void report(android.app.Activity a){
+        ActivityManager am=(ActivityManager)a.getSystemService(Context.ACTIVITY_SERVICE);ActivityManager.MemoryInfo m=new ActivityManager.MemoryInfo();if(am!=null)am.getMemoryInfo(m);
+        String body="Relatório de otimização Retro64 Studio\nAndroid API: "+Build.VERSION.SDK_INT+"\nRAM aproximada (GiB): "+Math.round(m.totalMem/1073741824.0)+"\nNúcleos disponíveis: "+Runtime.getRuntime().availableProcessors()+"\nOtimização ativa: "+enabled(a)+"\nDescrição do problema: ";
+        new android.app.AlertDialog.Builder(a).setTitle("Relatar diagnóstico ao GitHub").setMessage(body+"\nNenhuma ROM, save, identificador do aparelho ou credencial é enviado. Revise e envie o relato no GitHub.").setNegativeButton("Cancelar",null).setPositiveButton("Abrir GitHub",(d,w)->{
+            android.net.Uri url=android.net.Uri.parse("https://github.com/alemaodacapa/retro64-studio/issues/new").buildUpon().appendQueryParameter("title","Diagnóstico de otimização Retro64").appendQueryParameter("body",body).build();
+            try{a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,url));}catch(Exception ignored){}
+        }).show();
     }
     private AdaptiveTuner(){}
 }
