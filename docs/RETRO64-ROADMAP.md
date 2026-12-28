@@ -77,7 +77,7 @@ ou testes em telefone real.
 - Editor retrato: pausa a partida local, arrasta apenas os controles existentes,
   limita a posição à área do controle e salva em percentuais, por perfil e
   orientação. Cancelar, voltar ou sair sem salvar restaura as posições anteriores.
-  Controles agrupados no skin continuam agrupados; não muda mapeamento, escala,
+  A/B e C ficam separados no perfil padrão em retrato; skins e perfis personalizados mantêm seus agrupamentos. Não muda mapeamento, escala,
   sensibilidade ou ações. A edição em rede fica desabilitada.
 - Publicidade comercial e provisória desativada nesta revisão; espaços próprios
   preservados para ativação futura. Não houve alteração de conta AdMob.
