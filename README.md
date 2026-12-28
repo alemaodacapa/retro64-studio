@@ -1,75 +1,128 @@
-# Retro64 Studio — HubPlayer Edition
+<p align="center"><img src="https://raw.githubusercontent.com/alemaodacapa/retro64-studio/main/assets/logo.svg" width="120" alt="Retro64 Studio"></p>
+<h1 align="center">🎮 Retro64 Studio</h1>
+<p align="center"><strong>Emulador Nintendo 64 para Android • HubPlayer</strong><br>Reviva os clássicos. Personalize sua experiência. Explore novas possibilidades.</p>
+<p align="center">
+<img src="https://img.shields.io/badge/Android-Preview-3DDC84?logo=android&logoColor=white" alt="Android">
+<img src="https://img.shields.io/badge/ARM64-v8a-blue" alt="ARM64">
+<img src="https://img.shields.io/badge/JDK-21-orange" alt="Java">
+<img src="https://img.shields.io/badge/Core-Mupen64Plus-purple" alt="Core">
+<img src="https://img.shields.io/badge/Versão-1.6%20Preview-orange" alt="Versão">
+<img src="https://img.shields.io/badge/Licença-base%20GPL-blue" alt="GPL">
+</p>
+<p align="center"><a href="https://github.com/alemaodacapa/retro64-studio/releases">Versões</a> • <a href="https://github.com/alemaodacapa/retro64-studio/actions">Compilação</a> • <a href="https://github.com/alemaodacapa/retro64-studio/issues">Suporte</a> • <a href="https://hubplayer.com.br">HubPlayer</a></p>
 
-Retro64 Studio is an independent Android Nintendo 64 emulator project based on Mupen64Plus-AE, with an expanded game library, media studio and adaptive performance tools.
+---
 
-Official website: [HubPlayer](https://hubplayer.com.br/)
+<h3 align="center">Versão 1.6 Preview • HubPlayer Edition</h3>
 
-Upstream project and support: [Mupen64Plus-AE](https://github.com/mupen64plus-ae/mupen64plus-ae).
+## 🎮 Sobre o projeto
 
-[<img src="https://f-droid.org/badge/get-it-on.png"
-      alt="Get the upstream Mupen64Plus-AE on F-Droid"
-      height="80">](https://f-droid.org/packages/org.mupen64plusae.v3.alpha/)
+Retro64 Studio é um emulador Android independente baseado no Mupen64Plus-AE, com interface personalizada, biblioteca de jogos, ferramentas multimídia e otimização adaptativa. Não é afiliado à Nintendo e não inclui ROMs comerciais.
 
-The F-Droid badge refers to the upstream application, not HubPlayer Edition.
+## 📦 Estado da publicação
 
-## Features
+A edição HubPlayer está em homologação na branch `hubplayer-edition`. A versão legada permanece preservada. O novo APK de teste utiliza assinatura de depuração; a publicação comercial depende de validação em aparelhos físicos e assinatura definitiva.
 
-- Responsive game gallery, light/dark themes, carousel, custom covers and banners.
-- Local gameplay, customizable touch controls, Bluetooth remote controller and Wi-Fi netplay.
-- Automatic checkpoints with SHA-256 integrity checks and resume support.
-- Adaptive graphics tuning with performance and thermal safeguards.
-- Mini Studio: local playlists, MP4 trimming, WAV audio extraction and trimming, image editing and sharing.
-- Adaptive screen and internal audio capture, subject to Android and device codec support.
-- Premium checkout through HubPlayer and Mercado Pago, with license recovery support pending migration validation.
-- Private release staging, SQLite backup and rollback tooling.
+| Versão | Compilação | Download |
+| --- | --- | --- |
+| HubPlayer ARM64 Preview | [![Build](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml/badge.svg?branch=hubplayer-edition)](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition) | [![APK](https://img.shields.io/badge/APK-Artefatos-blue)](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition) |
 
-These features are present in the candidate code; physical-device compatibility and production readiness are not yet certified. Commercial advertising remains disabled in the candidate.
+## 📆 Funcionalidades
 
-## Nightly Builds
+Recursos implementados no código candidato, sujeitos a homologação:
 
-### Download the latest test builds from continuous integration:
+- [x] Importação de ROMs locais e biblioteca de jogos.
+- [x] Galeria com carrossel, capas e banners personalizados.
+- [x] Tema claro e escuro persistente.
+- [x] Controles virtuais ajustáveis e suporte a controles físicos.
+- [x] Checkpoints automáticos com verificação SHA-256.
+- [x] Controle remoto Bluetooth e netplay Wi-Fi experimental.
+- [x] Otimização gráfica adaptativa com proteção térmica.
+- [x] Mini Studio: playlists, recorte MP4, extração e recorte WAV, edição de imagens.
+- [x] Captura adaptável de tela e áudio interno.
+- [x] Integração Premium e checkout Mercado Pago via HubPlayer.
+- [x] Ferramentas privadas de backup SQLite, staging e rollback.
+- [ ] Homologação completa em aparelhos físicos.
+- [ ] Migração de saves e recuperação de licenças entre edições.
+- [ ] Assinatura definitiva e publicação comercial.
 
-| Name | Status | File |
-|------|--------|------|
-| Retro64 Studio — HubPlayer ARM64 Preview | [![Build Status][Build]][Actions] | [![Emulator][Download]][Actions] |
+## 🎛️ Perfis gráficos
 
-[Actions]: https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition
-[Build]: https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml/badge.svg?branch=hubplayer-edition
-[Download]: https://img.shields.io/badge/Download-CI%20Artifacts-blue
+| Perfil | Resolução-alvo de referência |
+| --- | --- |
+| Leve | 320×240 |
+| Equilibrado | 640×480 |
+| Alta | 960×720 |
+| Máxima | 1440×1080 |
 
-Open a successful workflow run and download its artifact. Preview APKs use debug signing and are not production releases.
+Referências do guia original, não garantia de presets atuais. O ajuste adaptativo considera FPS, hardware e temperatura; desempenho depende do jogo e aparelho.
 
-## Build Instructions
+## 📱 Instalação
 
-1. Download and install the prerequisites
-   - [Android Studio](https://developer.android.com/studio/index.html)
-   - JDK 21, Android SDK 36, Build Tools 36.0.0, CMake 3.22.1 and NDK 30.0.16248370 (matching CI).
-   - Git, Python and awk; on Windows install the required Microsoft Visual C++ Redistributable.
-2. Clone the repository and initialize the working copy
-   - `git clone --recurse-submodules -b hubplayer-edition https://github.com/alemaodacapa/retro64-studio.git`
-3. Open the project using Android Studio
-4. Build and run the app from Android Studio
-   - Select Build --> Make Project to build
-   - Select Run --> Run app to run
-   - Alternatively: `./gradlew :app:assembleDebug -Pretro64PreviewSuffix=.hardeningpreview -Pretro64PremiumHost=hubplayer.com.br`
+Baixe os artefatos de uma execução bem-sucedida em [GitHub Actions](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition). Confira assinatura e SHA-256. Mantenha o Play Protect ativo e utilize somente ROMs autorizadas.
 
-## Application identity
-
-| Edition | Android application ID |
-|---------|------------------------|
+| Edição | Identificador Android |
+| --- | --- |
 | HubPlayer | `br.com.hubplayer.retro64studio` |
-| HubPlayer CI preview | `br.com.hubplayer.retro64studio.hardeningpreview` |
-| Legacy | `br.com.fitowaylabs.retro64studio` |
+| Preview CI | `br.com.hubplayer.retro64studio.hardeningpreview` |
+| Legada | `br.com.fitowaylabs.retro64studio` |
 
-The new edition installs separately. Existing local saves, preferences and licenses do not automatically migrate. Keep the legacy installation until migration and recovery are verified.
+As edições são independentes. Não desinstale a antiga antes de verificar a recuperação de saves e licenças.
 
-## Documentation
+## 🖥️ Compilação
 
-- [Roadmap and acceptance tests](docs/RETRO64-ROADMAP.md)
-- [HubPlayer migration](docs/HUBPLAYER-MIGRATION.md)
-- [Premium integration](docs/RETRO64-PREMIUM.md)
-- [User interface](docs/RETRO64-UI.md)
+Base: [Mupen64Plus-AE](https://github.com/mupen64plus-ae/mupen64plus-ae).
 
-## Credits and licensing
+Ambiente CI: JDK 21, SDK 36, Build Tools 36.0.0, NDK 30.0.16248370 e CMake 3.22.1.
 
-Based on Mupen64Plus-AE and its upstream emulator components. Existing copyright notices and component licenses remain applicable. No commercial ROMs or proprietary game assets are included. Nintendo and other game brands belong to their respective owners; this project is not affiliated with them.
+```bash
+git clone --recurse-submodules -b hubplayer-edition https://github.com/alemaodacapa/retro64-studio.git
+cd retro64-studio
+./gradlew :app:assembleDebug -Pretro64PreviewSuffix=.hardeningpreview -Pretro64PremiumHost=hubplayer.com.br
+```
+
+O workflow ARM64 verifica assinatura de teste, alinhamento, ABI, identificador e SHA-256. Não equivale a uma release de produção.
+
+## 📂 Estrutura do projeto
+
+```text
+retro64-studio/
+├── app/
+├── build_common/
+├── docs/
+├── ops/
+├── server/premium/
+├── .github/workflows/
+└── README.md
+```
+
+## 📚 Documentação
+
+- [Roadmap e testes](docs/RETRO64-ROADMAP.md)
+- [Migração HubPlayer](docs/HUBPLAYER-MIGRATION.md)
+- [Sistema Premium](docs/RETRO64-PREMIUM.md)
+- [Interface](docs/RETRO64-UI.md)
+
+## 🔐 Privacidade e segurança
+
+A captura depende das permissões oficiais do Android. Bluetooth é destinado à conexão local. O checkout usa Mercado Pago; dados de cartão não passam pelo emulador. Publicidade comercial permanece desativada na revisão candidata. Não publique credenciais, chaves, ROMs ou dados pessoais.
+
+## ⚖️ Licenças
+
+O projeto-base Mupen64Plus-AE utiliza GPL. As licenças dos componentes e o código-fonte correspondente devem acompanhar a distribuição conforme suas respectivas condições. A documentação não substitui os avisos de licença originais.
+
+## 🤝 Contribuições
+
+Reporte erros em [Issues](https://github.com/alemaodacapa/retro64-studio/issues), informando aparelho, Android, plugin gráfico e passos para reproduzir. Não anexe ROMs comerciais.
+
+## 👨‍💻 Desenvolvedor
+
+**HubPlayer — Alemaodacapa**
+
+[![GitHub](https://img.shields.io/badge/GitHub-alemaodacapa-181717?logo=github)](https://github.com/alemaodacapa)
+[![Website](https://img.shields.io/badge/Website-HubPlayer-2563EB)](https://hubplayer.com.br)
+
+---
+
+<p align="center">Desenvolvido por <a href="https://hubplayer.com.br">HubPlayer</a> • Brasil 🇧🇷</p>
+<p align="center">Retro64 Studio — Reviva os clássicos.</p>
