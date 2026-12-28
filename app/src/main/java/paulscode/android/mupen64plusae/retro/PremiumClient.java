@@ -43,14 +43,37 @@ public final class PremiumClient {
         else if(result.has("known")&&!result.optBoolean("known")&&!active(a))prefs(a).edit().putBoolean("verified_premium",false).apply();
     }
     public static void refresh(Activity a,Runnable changed){String key=code(a);if(key.isEmpty())return;new Thread(()->{try{JSONObject result=request("status",key);a.runOnUiThread(()->{if(!alive(a))return;verified(a,key,result);changed.run();});}catch(Exception ignored){/* preserve last verified offline entitlement */}},"Retro64-license").start();}
-    private static void checkout(Activity a,Runnable changed){
+    private static void showPix(Activity a,String key,JSONObject result,Runnable changed){
+        String payload=result.optString("pix_payload"),txid=result.optString("pix_txid");
+        if(!result.optBoolean("live_mode")||result.optInt("price_cents")!=500||!result.optString("pix_key").equals("atendimento@monetizabrasil.com.br")||!txid.matches("[A-Z0-9]{1,25}")||payload.length()>1000||!payload.startsWith("000201")||!payload.contains("54045.00")||!payload.contains("atendimento@monetizabrasil.com.br")){
+            notify(a,"Pix indisponível ou inválido.");return;
+        }
+        android.widget.LinearLayout root=new android.widget.LinearLayout(a);root.setOrientation(1);root.setPadding(24,16,24,8);
+        android.widget.TextView info=new android.widget.TextView(a);info.setText("R$ 5,00 • pagamento único. Confira o beneficiário no seu banco.\nReferência: "+txid+"\nPremium permanece pendente até o crédito ser conciliado.");root.addView(info);
+        try{com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(payload,com.google.zxing.BarcodeFormat.QR_CODE,640,640);
+            android.graphics.Bitmap bmp=android.graphics.Bitmap.createBitmap(matrix.getWidth(),matrix.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+            int[] pixels=new int[matrix.getWidth()*matrix.getHeight()];for(int y=0;y<matrix.getHeight();y++)for(int x=0;x<matrix.getWidth();x++)pixels[y*matrix.getWidth()+x]=matrix.get(x,y)?0xff000000:0xffffffff;
+            bmp.setPixels(pixels,0,matrix.getWidth(),0,0,matrix.getWidth(),matrix.getHeight());android.widget.ImageView qr=new android.widget.ImageView(a);qr.setImageBitmap(bmp);qr.setAdjustViewBounds(true);int side=(int)(240*a.getResources().getDisplayMetrics().density);android.widget.LinearLayout.LayoutParams lp=new android.widget.LinearLayout.LayoutParams(side,side);lp.gravity=android.view.Gravity.CENTER;root.addView(qr,lp);
+        }catch(Exception ignored){notify(a,"Use Pix copia e cola.");}
+        android.widget.ScrollView sc=new android.widget.ScrollView(a);sc.addView(root);
+        new AlertDialog.Builder(a).setTitle("Pix alternativo • R$ 5,00").setView(sc).setNegativeButton("Fechar",null)
+            .setNeutralButton("Copiar Pix",(d,w)->{ClipboardManager cb=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null){cb.setPrimaryClip(ClipData.newPlainText("Pix Retro64",payload));notify(a,"Pix copia e cola copiado.");}})
+            .setPositiveButton("Verificar pagamento",(d,w)->refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo":"Pagamento ainda pendente de conciliação.");})).show();
+    }
+    private static void checkout(Activity a,Runnable changed,boolean pixOnly){
         if(!direct(a)){notify(a,"Compras nesta distribuição serão disponibilizadas pelo Google Play.");return;}
         if(active(a)){notify(a,"Premium já está ativo.");return;}
-        String key=ensureCode(a);notify(a,"Abrindo checkout seguro…");
-        new Thread(()->{try{JSONObject result=request("checkout",key);a.runOnUiThread(()->{if(!alive(a)||!key.equals(code(a)))return;verified(a,key,result);changed.run();String url=result.optString("checkout_url","");if(trustedCheckout(url)){
-            if(!result.optBoolean("live_mode",false))notify(a,"Ambiente de teste — não desbloqueia Premium real.");
-            try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){notify(a,"Navegador indisponível.");}
-        }else notify(a,active(a)?"Premium já ativo.":"Checkout indisponível.");});}catch(Exception e){a.runOnUiThread(()->{if(alive(a))notify(a,"Checkout indisponível. Tente novamente após a configuração do servidor.");});}},"Retro64-checkout").start();
+        String key=ensureCode(a);notify(a,pixOnly?"Gerando Pix alternativo…":"Abrindo checkout seguro…");
+        new Thread(()->{try{JSONObject result;
+            try{result=request(pixOnly?"pix":"checkout",key);}catch(Exception e){if(pixOnly)throw e;result=request("pix",key);}
+            final JSONObject response=result;a.runOnUiThread(()->{if(!alive(a)||!key.equals(code(a)))return;boolean old=active(a);verified(a,key,response);if(old!=active(a))changed.run();
+                if(response.has("pix_payload")){showPix(a,key,response,changed);return;}
+                String url=response.optString("checkout_url","");if(trustedCheckout(url)){
+                    if(!response.optBoolean("live_mode",false))notify(a,"Ambiente de teste — não desbloqueia Premium real.");
+                    try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){notify(a,"Navegador indisponível.");}
+                }else notify(a,active(a)?"Premium já ativo.":"Checkout indisponível.");
+            });
+        }catch(Exception e){a.runOnUiThread(()->{if(alive(a))notify(a,"Pagamento indisponível. Se já existe checkout pendente, confirme ou aguarde antes de pagar novamente.");});}},"Retro64-checkout").start();
     }
     private static void restore(Activity a,Runnable changed){
         EditText input=new EditText(a);input.setSingleLine(true);input.setHint("Código privado de recuperação");
@@ -62,9 +85,10 @@ public final class PremiumClient {
         }).show();
     }
     public static void show(Activity a,Runnable changed){
-        String[] options=direct(a)?new String[]{"Desbloquear por R$ 5,00","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}:new String[]{"Verificar licença","Salvar código de recuperação","Restaurar compra"};
+        String[] options=direct(a)?new String[]{"Desbloquear por R$ 5,00","Pix alternativo","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}:new String[]{"Verificar licença","Salvar código de recuperação","Restaurar compra"};
         new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setItems(options,(d,n)->{
-            String opt=options[n];if(opt.startsWith("Desbloquear"))checkout(a,changed);
+            String opt=options[n];if(opt.startsWith("Desbloquear"))checkout(a,changed,false);
+            else if(opt.equals("Pix alternativo"))checkout(a,changed,true);
             else if(opt.startsWith("Verificar")){if(code(a).isEmpty())notify(a,"Nenhuma compra iniciada. Use Restaurar compra se já pagou.");else {notify(a,"Verificando licença no servidor…");refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo — sem anúncios":"Licença ainda não confirmada.");});}}
             else if(opt.startsWith("Salvar")){
                 String key=code(a);if(key.isEmpty()){notify(a,"Inicie uma compra antes de salvar o código.");return;}

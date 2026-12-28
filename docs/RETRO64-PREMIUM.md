@@ -61,3 +61,34 @@ Android, suporte ao codec e captura de reprodução interna pelo dispositivo.
 O botão Foto salva PNG; Recorte salva o original e abre o editor de imagem.
 Editor de controle abre o gerenciador de perfis existente; gesto de arrastar
 diretamente durante a partida ainda em desenvolvimento.
+
+## Pix de contingência (chave própria)
+Chave indicada pelo proprietário: atendimento@monetizabrasil.com.br.
+O servidor gera BR Code estático com R$ 5,00 e TXID exclusivo. O cliente
+mostra o QR Code localmente e permite copiar exatamente a sequência Pix.
+O caminho de contingência aparece se o Mercado Pago não estiver apto a
+criar checkout ou se o comprador escolher Pix alternativo. Não emita outro
+Pix se houver pagamento já iniciado; um checkout anterior ainda válido
+bloqueia a nova opção. O QR estático não expira no banco; não pagar duas vezes.
+
+Por segurança a chave precisa estar registrada na conta recebedora e o
+administrador deve preencher o nome e município reais do recebedor,
+em ASCII maiúsculo, e ativar pix_enabled=true com live_mode=true. Não
+invente dados bancários. A geração do QR não prova recebimento.
+Não há API do banco recebedor configurada; portanto a confirmação é
+**manual pelo administrador após consultar o crédito real**, por TXID,
+valor, chave destinatária e EndToEndId. Não liberar por imagem de comprovante,
+clique do comprador ou retorno do checkout. Em uma futura integração Pix
+bancária, o mesmo fluxo poderá ser conciliado usando API oficial do PSP.
+
+Instalar private/pix-admin.php no diretório privado como premium-v2-pix-admin.php.
+NUNCA publicar esse arquivo no webroot. Rodar por SSH administrativo:
+```sh
+php ~/retro64-private/premium-v2-pix-admin.php pending
+# Só após localizar o crédito REAL no extrato e verificar os quatro campos:
+php ~/retro64-private/premium-v2-pix-admin.php confirm TXID END_TO_END_ID 500 atendimento@monetizabrasil.com.br BANK_CREDIT_VERIFIED
+# Após confirmar estorno no banco:
+php ~/retro64-private/premium-v2-pix-admin.php revoke TXID END_TO_END_ID BANK_REFUND_VERIFIED
+```
+O mesmo EndToEndId não pode validar dois pedidos. A licença permanece pendente
+até o crédito confirmado. Arquivo de configuração e banco ficam privados.

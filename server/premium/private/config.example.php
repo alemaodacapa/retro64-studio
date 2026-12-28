@@ -8,5 +8,10 @@ return [
     'mercadopago_access_token' => '',
     'mercadopago_webhook_secret' => '',
     'collector_id' => '',
+    // Enable only after verifying this Pix key is registered in your receiving bank.
+    'pix_enabled' => false,
+    'pix_key' => 'atendimento@monetizabrasil.com.br',
+    'pix_merchant_name' => '', // actual beneficiary name (ASCII uppercase; maximum 25)
+    'pix_merchant_city' => '', // beneficiary city (ASCII uppercase; maximum 15)
     'database' => __DIR__ . '/premium-v2.sqlite',
 ];
