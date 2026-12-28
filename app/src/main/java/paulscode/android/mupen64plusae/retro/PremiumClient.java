@@ -21,9 +21,9 @@ import java.util.Locale;
 /** Server-authoritative lifetime entitlement. No Mercado Pago or GitHub secrets in APK. */
 public final class PremiumClient {
     private static String api(Context c){
-        String host="fitowaylabs.com.br";
+        String host="hubplayer.com.br";
         try{String candidate=c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getString("retro64_premium_host");
-            if("hubplayer.com.br".equals(candidate))host=candidate;
+            if("hubplayer.com.br".equals(candidate)||"fitowaylabs.com.br".equals(candidate))host=candidate;
         }catch(Exception ignored){}
         return "https://"+host+"/retro64/api/premium/index.php?action=";
     }
@@ -32,10 +32,12 @@ public final class PremiumClient {
     private static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
     private static String code(Context c){return prefs(c).getString("recovery","");}
     private static String ensureCode(Context c){String old=code(c);if(!old.isEmpty())return old;byte[] b=new byte[32];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));String key=s.toString();prefs(c).edit().putString("recovery",key).commit();return key;}
-    private static JSONObject request(Context context,String action,String key)throws Exception{
+    private static boolean hub(Context c){return api(c).startsWith("https://hubplayer.com.br/");}
+    private static JSONObject request(Context context,String action,String key)throws Exception{return request(context,action,key,null);}
+    private static JSONObject request(Context context,String action,String key,String email)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(api(context)+action).openConnection();
-        c.setConnectTimeout(8000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(false);c.setRequestMethod("POST");c.setRequestProperty("Authorization","Bearer "+key);c.setRequestProperty("Accept","application/json");c.setDoOutput(true);c.setFixedLengthStreamingMode(0);
-        try{c.getOutputStream().close();if(c.getResponseCode()!=200)throw new IllegalStateException("API indisponível");
+        c.setConnectTimeout(8000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(false);c.setRequestMethod("POST");c.setRequestProperty("Authorization","Bearer "+key);c.setRequestProperty("Accept","application/json");c.setDoOutput(true);byte[] body=email==null?new byte[0]:new JSONObject().put("email",email).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);c.setRequestProperty("Content-Type","application/json");c.setFixedLengthStreamingMode(body.length);
+        try{try(java.io.OutputStream out=c.getOutputStream()){out.write(body);}if(c.getResponseCode()!=200)throw new IllegalStateException("API indisponível");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[2048];int n;while((n=in.read(buf))!=-1){if(out.size()+n>32768)throw new IllegalStateException();out.write(buf,0,n);}return new JSONObject(out.toString("UTF-8"));}
         }finally{c.disconnect();}
     }
@@ -67,11 +69,16 @@ public final class PremiumClient {
             .setPositiveButton("Verificar pagamento",(d,w)->refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo":"Pagamento ainda pendente de conciliação.");})).show();
     }
     private static void checkout(Activity a,Runnable changed,boolean pixOnly){
+        if(hub(a)&&!pixOnly){EditText email=new EditText(a);email.setSingleLine(true);email.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);email.setHint("E-mail do comprador");
+            new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00").setMessage("Informe o e-mail para o checkout seguro do Mercado Pago.").setView(email).setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->{String value=email.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){notify(a,"E-mail inválido.");return;}startCheckout(a,changed,false,value);}).show();return;}
+        startCheckout(a,changed,pixOnly,null);
+    }
+    private static void startCheckout(Activity a,Runnable changed,boolean pixOnly,String email){
         if(!direct(a)){notify(a,"Compras nesta distribuição serão disponibilizadas pelo Google Play.");return;}
         if(active(a)){notify(a,"Premium já está ativo.");return;}
         String key=ensureCode(a);notify(a,pixOnly?"Gerando Pix alternativo…":"Abrindo checkout seguro…");
         new Thread(()->{try{JSONObject result;
-            try{result=request(a,pixOnly?"pix":"checkout",key);}catch(Exception e){if(pixOnly)throw e;result=request(a,"pix",key);}
+            try{result=request(a,pixOnly?"pix":"checkout",key,email);}catch(Exception e){if(pixOnly||hub(a))throw e;result=request(a,"pix",key);}
             final JSONObject response=result;a.runOnUiThread(()->{if(!alive(a)||!key.equals(code(a)))return;boolean old=active(a);verified(a,key,response);if(old!=active(a))changed.run();
                 if(response.has("pix_payload")){showPix(a,key,response,changed);return;}
                 String url=response.optString("checkout_url","");if(trustedCheckout(url)){
@@ -91,7 +98,7 @@ public final class PremiumClient {
         }).show();
     }
     public static void show(Activity a,Runnable changed){
-        String[] options=direct(a)?new String[]{"Desbloquear por R$ 5,00","Pix alternativo","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}:new String[]{"Verificar licença","Salvar código de recuperação","Restaurar compra"};
+        String[] options=direct(a)?(hub(a)?new String[]{"Desbloquear por R$ 5,00","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}:new String[]{"Desbloquear por R$ 5,00","Pix alternativo","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}):new String[]{"Verificar licença","Salvar código de recuperação","Restaurar compra"};
         new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setItems(options,(d,n)->{
             String opt=options[n];if(opt.startsWith("Desbloquear"))checkout(a,changed,false);
             else if(opt.equals("Pix alternativo"))checkout(a,changed,true);

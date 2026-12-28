@@ -25,7 +25,7 @@ não muda: mudar applicationId impediria o Android de atualizar a versão instal
    https://hubplayer.com.br/retro64/api/premium/index.php?action=webhook
 5. Compilar/testar o mesmo app ID e assinatura com:
    `./gradlew :app:assembleDebug -Pretro64PreviewSuffix=.hardeningpreview -Pretro64PremiumHost=hubplayer.com.br`.
-   Sem a propriedade, build continua usando domínio atual; o host permitido
+   Nesta revisão candidata, o build usa HubPlayer por padrão; o host permitido
    está limitado aos dois domínios. Não redirecionar credenciais Bearer
    entre hosts. Aplicativos antigos continuam usando endpoint anterior.
 6. Depois de confirmar pagamentos, licenças restauradas, atualização e clientes
@@ -37,3 +37,6 @@ não muda: mudar applicationId impediria o Android de atualizar a versão instal
 
 O HubPlayer tem banco próprio para contas e vendas do catálogo. Não mesclar
 esses registros com o banco Premium do emulador sem migração explícita.
+
+## Integração Orders (revisão candidata)
+O HubPlayer processa checkout de R$ 5,00 com as credenciais configuradas pelo administrador. A API solicita o e-mail do comprador somente para criar checkout. O código de recuperação e o applicationId permanecem iguais. A opção Pix estático fica disponível apenas no host legado explícito; no novo endereço, as opções de pagamento são as apresentadas pelo Mercado Pago. Não distribuir esta revisão antes de instalar, verificar e autorizar o cutover no HubPlayer. Nenhuma cobrança real é executada pelo CI.

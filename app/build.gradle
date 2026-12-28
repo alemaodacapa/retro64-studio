@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "br.com.fitowaylabs.retro64studio"
         // Direct APK and Play build are separate distribution channels.
-        def premiumHost = (project.findProperty("retro64PremiumHost") ?: "fitowaylabs.com.br").toString()
+        def premiumHost = (project.findProperty("retro64PremiumHost") ?: "hubplayer.com.br").toString()
         if (!(premiumHost in ["fitowaylabs.com.br", "hubplayer.com.br"])) {
             throw new GradleException("Unsupported Retro64 Premium host")
         }

@@ -1,7 +1,7 @@
 name: Retro64 hardening checks
 on:
   push:
-    branches: [retro64-v1.6-hardening]
+    branches: [retro64-v1.6-hardening, retro64-hubplayer-orders]
   pull_request:
     branches: [retro64-studio-v1.6]
   workflow_dispatch:
