@@ -24,6 +24,11 @@ jobs:
           java-version: '17'
       - name: Verify secure release manager
         run: python3 -m unittest discover -s ops/tests -v
+      - name: Cache JVM test dependency
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/retro64-ci/zxing-core-3.5.3.jar
+          key: retro64-ci-zxing-core-3.5.3-v1
       - name: Compile Android media tools and check resampler
         shell: bash
         run: |
@@ -32,7 +37,14 @@ jobs:
           if [ ! -f "$jar" ]; then sdkmanager 'platforms;android-35'; fi
           src=app/src/main/java/paulscode/android/mupen64plusae
           mkdir -p /tmp/retro64-classes
-          curl --fail --silent --show-error --location https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o /tmp/zxing-core.jar
+          mkdir -p "$HOME/.cache/retro64-ci"
+          dep="$HOME/.cache/retro64-ci/zxing-core-3.5.3.jar"
+          if ! jar tf "$dep" >/dev/null 2>&1; then
+            curl --fail --silent --show-error --location --retry 5 --retry-delay 8 --retry-max-time 120 https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar -o "$dep.tmp"
+            jar tf "$dep.tmp" >/dev/null
+            mv "$dep.tmp" "$dep"
+          fi
+          cp "$dep" /tmp/zxing-core.jar
           javac -cp "$jar:/tmp/zxing-core.jar" -d /tmp/retro64-classes "$src/Retro64StudioActivity.java" "$src/retro/AudioTrim.java" "$src/retro/StudioClipTrim.java" "$src/retro/ImageStudio.java" "$src/retro/PremiumClient.java" "$src/retro/HouseBanner.java" "$src/retro/AdaptiveTuner.java" "$src/retro/GameCaptureService.java" "$src/retro/CaptureProfile.java" "$src/retro/AudioCaptureService.java" ops/tests/java/ResamplerTest.java ops/tests/java/AdaptiveTest.java ops/tests/java/CaptureProfileTest.java
           java -cp "/tmp/retro64-classes:$jar" paulscode.android.mupen64plusae.retro.ResamplerTest
           java -cp "/tmp/retro64-classes:$jar" paulscode.android.mupen64plusae.retro.AdaptiveTest
