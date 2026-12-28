@@ -11,8 +11,8 @@
 </p>
 <p align="center"><a href="https://github.com/alemaodacapa/retro64-studio/releases">Versões</a> • <a href="https://github.com/alemaodacapa/retro64-studio/actions">Compilação</a> • <a href="https://github.com/alemaodacapa/retro64-studio/issues">Suporte</a> • <a href="https://hubplayer.com.br">HubPlayer</a></p>
 
-<p align="center"><a href="https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition+is%3Asuccess"><img src="https://img.shields.io/badge/BAIXAR%20APP-%C3%9Altimo%20APK%20ARM64-2EA44F?style=for-the-badge&logo=android&logoColor=white" alt="Baixar último APK ARM64"></a></p>
-<p align="center"><sub>Versão de homologação • Abra a execução bem-sucedida mais recente e baixe o APK em Artifacts (login GitHub necessário). Se não houver execução bem-sucedida, o novo APK ainda não está disponível.</sub></p>
+<p align="center"><a href="https://github.com/alemaodacapa/retro64-studio/actions/runs/52241671145/artifacts/18028401911"><img src="https://img.shields.io/badge/BAIXAR%20APP-%C3%9Altimo%20APK%20ARM64-2EA44F?style=for-the-badge&logo=android&logoColor=white" alt="Baixar último APK ARM64"></a></p>
+<p align="center"><sub>Download direto do ZIP verificado pelo CI • 22,85 MB • Login GitHub necessário • Extraia o APK antes de instalar. Artefato disponível até 27/01/2027.</sub></p>
 
 ---
 
@@ -28,7 +28,7 @@ A edição HubPlayer está em homologação na branch `hubplayer-edition`. A ver
 
 | Versão | Compilação | Download |
 | --- | --- | --- |
-| HubPlayer ARM64 Preview | [![Build](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml/badge.svg?branch=hubplayer-edition)](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition) | [![APK](https://img.shields.io/badge/APK-Artefatos-blue)](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition) |
+| HubPlayer ARM64 Preview | [![Build](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml/badge.svg?branch=hubplayer-edition)](https://github.com/alemaodacapa/retro64-studio/actions/workflows/retro64-hardening-checks.yml?query=branch%3Ahubplayer-edition) | [![APK](https://img.shields.io/badge/APK-Download-blue)](https://github.com/alemaodacapa/retro64-studio/actions/runs/52241671145/artifacts/18028401911) |
 
 ## 📆 Funcionalidades
 
