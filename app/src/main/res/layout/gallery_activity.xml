@@ -60,14 +60,14 @@
 
 
             <!-- Retro64 Studio header -->
-            <LinearLayout
+            <LinearLayout android:id="@+id/retro64Header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="14dp"
                 android:background="#141925">
 
-                <TextView
+                <TextView android:id="@+id/retro64Brand"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="RETRO64"
@@ -87,9 +87,10 @@
                 <Button android:id="@+id/retro64Add" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="8dp" android:layout_height="wrap_content" android:minHeight="48dp" android:text="＋ Adicionar ROMs" android:textAllCaps="false" android:backgroundTint="#64DFC5" android:textColor="#102A28" android:onClick="onFabRefreshRomsClick"/>
                 <Button android:id="@+id/retro64MiniStudio" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Mini Studio" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" android:onClick="onRetro64MiniStudioClick"/>
                 </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
                 <Button
                     android:id="@+id/retro64LibraryMode"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="8dp"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:minHeight="48dp"
@@ -97,6 +98,8 @@
                     android:textColor="#FFFFFF"
                     android:text="Carrossel"
                     android:textAllCaps="false" />
+                <Button android:id="@+id/retro64ThemeToggle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:minHeight="48dp" android:backgroundTint="#202D38" android:textColor="#FFFFFF" android:textAllCaps="false" android:text="Modo claro" />
+                </LinearLayout>
 
                 <Button android:id="@+id/retro64Privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Opções de privacidade" android:textAllCaps="false" android:visibility="gone" android:backgroundTint="#202D38" android:textColor="#FFFFFF"/>
             </LinearLayout>
@@ -157,12 +160,13 @@
         </com.google.android.material.appbar.AppBarLayout>
 
 
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginBottom="64dp" android:orientation="vertical" android:padding="16dp" android:background="#141925">
+        <LinearLayout android:id="@+id/retro64Footer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginBottom="64dp" android:orientation="vertical" android:padding="16dp" android:background="#141925">
 <TextView android:id="@+id/retro64SelectedTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Nenhum jogo" android:textColor="#FFFFFF" android:textSize="22sp"/>
 <Button android:id="@+id/retro64Continue" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:text="▶ Continuar jogo" android:textAllCaps="false" android:backgroundTint="#64DFC5" android:textColor="#102A28" />
 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
 <Button android:id="@+id/retro64EditControls" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="8dp" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Editar controle" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
-<Button android:id="@+id/retro64GameSettings" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Configurar emulador" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+<Button android:id="@+id/retro64GameSettings" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="8dp" android:layout_height="wrap_content" android:minHeight="48dp" android:text="Configurar emulador" android:textAllCaps="false" android:backgroundTint="#202D38" android:textColor="#FFFFFF" />
+<ImageButton android:id="@+id/retro64Remove" android:layout_width="48dp" android:layout_height="48dp" android:src="@android:drawable/ic_menu_delete" android:contentDescription="Retirar jogo da coleção" android:backgroundTint="#202D38" />
 </LinearLayout>
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Importe seus arquivos .z64, .n64, .v64 ou ZIP." android:textColor="#CBD5E1" android:textSize="12sp"/>
 </LinearLayout>
