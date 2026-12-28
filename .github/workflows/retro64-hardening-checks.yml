@@ -131,6 +131,22 @@ jobs:
           name: Retro64-Studio-1.6-Hardening-ARM64
           path: dist/
           retention-days: 30
+      - name: Build official-package AAB for testing
+        if: github.ref == 'refs/heads/hubplayer-edition'
+        run: |
+          ./gradlew :app:bundleRelease -Pretro64PremiumHost=hubplayer.com.br --stacktrace
+          mkdir -p bundle-dist
+          bundle=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -print -quit)
+          test -n "$bundle"
+          cp "$bundle" bundle-dist/Retro64-Studio-HubPlayer-TEST.aab
+          jarsigner -verify bundle-dist/Retro64-Studio-HubPlayer-TEST.aab
+          (cd bundle-dist && sha256sum *.aab > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        if: github.ref == 'refs/heads/hubplayer-edition'
+        with:
+          name: Retro64-Studio-HubPlayer-AAB-TEST
+          path: bundle-dist/
+          retention-days: 30
   premium-stage:
     if: github.ref == 'refs/heads/retro64-v1.6-hardening' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.stage_premium))
     needs: [local-checks]
