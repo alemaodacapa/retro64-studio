@@ -9,7 +9,7 @@ android {
     buildFeatures.buildConfig = true
 
     defaultConfig {
-        applicationId = "br.com.fitowaylabs.retro64studio"
+        applicationId = "br.com.hubplayer.retro64studio"
         // Direct APK and Play build are separate distribution channels.
         def premiumHost = (project.findProperty("retro64PremiumHost") ?: "hubplayer.com.br").toString()
         if (!(premiumHost in ["fitowaylabs.com.br", "hubplayer.com.br"])) {
