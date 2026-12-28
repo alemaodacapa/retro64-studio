@@ -1,0 +1,119 @@
+name: HubPlayer Play preflight and read-only hosting health
+
+on:
+  push:
+    branches: [play-release-preflight]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hostinger-health:
+    name: Hostinger SSH health (read only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the existing restricted gateway without uploading
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.HOSTINGER_HOST }}
+          SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
+          SSH_USER: ${{ secrets.HOSTINGER_USER }}
+          SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
+          SSH_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          for variable in SSH_HOST SSH_PORT SSH_USER SSH_KEY SSH_HOSTS; do
+            if [[ -z "${!variable}" ]]; then echo "Missing configured secret: $variable" >&2; exit 1; fi
+          done
+          printf '%s\n' "$SSH_KEY" > "$d/key"
+          printf '%s\n' "$SSH_HOSTS" > "$d/known_hosts"
+          args=(-T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=25 -o ConnectionAttempts=2 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -i "$d/key" -p "$SSH_PORT")
+          result=$(ssh "${args[@]}" "$SSH_USER@$SSH_HOST" health)
+          test "$result" = RETRO64_DEPLOY_CONNECTED
+          capabilities=$(ssh "${args[@]}" "$SSH_USER@$SSH_HOST" capabilities)
+          grep -qx 'health' <<< "$capabilities"
+          grep -qx 'capabilities' <<< "$capabilities"
+          grep -qx 'upload' <<< "$capabilities"
+          echo "Restricted gateway health and capabilities verified. Nothing uploaded."
+      - name: Check public HubPlayer API (GET only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          data=$(mktemp)
+          trap 'rm -f "$data"' EXIT
+          code=$(curl --silent --show-error --connect-timeout 15 --max-time 30 -o "$data" -w '%{http_code}' 'https://hubplayer.com.br/?p=retro64_api&action=health')
+          echo "HTTP $code"
+          test "$code" = 200
+          python3 - "$data" <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          assert d.get("ok") is True, "API health did not report ok=true"
+          for k in ("ok", "checkout_available", "pix_available", "live_mode", "price_cents"):
+              if k in d and type(d[k]) in (bool, int):
+                  print(f"{k}={d[k]}")
+          PY
+          echo "Health endpoint only; no checkout, purchase, upload or deployment performed."
+
+  play-preflight:
+    name: Compile and inspect unsigned Play AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify release guard rejects missing signing configuration
+        shell: bash
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew :app:bundleRelease -Pretro64PlayDistribution=true > /tmp/play-guard.log 2>&1
+          result=$?
+          set -e
+          test "$result" -ne 0
+          grep -F 'Play release requires the four upload signing environment variables' /tmp/play-guard.log
+      - name: Restrict this preflight to ARM64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path(".").rglob("*.gradle"):
+              s=p.read_text()
+              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "arm64-v8a"',s)
+              if t != s:
+                  p.write_text(t)
+          PY
+      - name: Compile unsigned Play AAB
+        run: |
+          ./gradlew :app:bundleRelease -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PremiumHost=hubplayer.com.br --stacktrace
+      - name: Check merged manifest, bundle identity and unsigned status
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-play
+          artifact=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -print -quit)
+          test -n "$artifact"
+          python3 ops/tests/check_play_preflight.py app/build/intermediates "$artifact"
+          cp "$artifact" dist-play/Retro64-Studio-PLAY-PREFLIGHT-UNSIGNED.aab
+          (cd dist-play && sha256sum *.aab > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Retro64-PLAY-PREFLIGHT-UNSIGNED
+          path: dist-play/
+          retention-days: 14

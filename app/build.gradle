@@ -1,6 +1,27 @@
 apply plugin: 'com.android.application'
 apply from: '../build_common/version_common.gradle'
 
+// The direct APK may keep its checkout; a Play bundle must be explicitly selected.
+// An unsigned preflight is never a distributable release.
+def playDistribution = project.findProperty("retro64PlayDistribution") == "true"
+def playPreflight = project.findProperty("retro64PlayPreflight") == "true"
+if (playPreflight && !playDistribution) {
+    throw new GradleException("Play preflight requires -Pretro64PlayDistribution=true")
+}
+def uploadKeyPath = System.getenv("RETRO64_PLAY_KEYSTORE")
+def uploadStorePassword = System.getenv("RETRO64_PLAY_STORE_PASSWORD")
+def uploadKeyAlias = System.getenv("RETRO64_PLAY_KEY_ALIAS")
+def uploadKeyPassword = System.getenv("RETRO64_PLAY_KEY_PASSWORD")
+if (playDistribution && !playPreflight) {
+    if (![uploadKeyPath, uploadStorePassword, uploadKeyAlias, uploadKeyPassword].every { it?.trim() }) {
+        throw new GradleException("Play release requires the four upload signing environment variables")
+    }
+    if (!file(uploadKeyPath).isFile() || file(uploadKeyPath).name == "debug.keystore" ||
+            uploadKeyAlias.equalsIgnoreCase("androiddebugkey")) {
+        throw new GradleException("Play release requires a dedicated valid upload keystore")
+    }
+}
+
 android {
 
     namespace = "paulscode.android.mupen64plusae"
@@ -16,16 +37,40 @@ android {
             throw new GradleException("Unsupported Retro64 Premium host")
         }
         manifestPlaceholders = [
-            retro64DirectCheckout: (project.findProperty("retro64PlayDistribution") != "true").toString(),
+            retro64DirectCheckout: (!playDistribution).toString(),
             retro64PremiumHost: premiumHost
         ]
+        buildConfigField "boolean", "RETRO64_PLAY_DISTRIBUTION", playDistribution.toString()
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
         }
     }
+    if (playDistribution) {
+        // Overlay applies only to builds explicitly requested as Play.
+        sourceSets {
+            release {
+                manifest.srcFile 'src/play/AndroidManifest.xml'
+                res.srcDir 'src/play/res'
+            }
+            debug {
+                manifest.srcFile 'src/play/AndroidManifest.xml'
+                res.srcDir 'src/play/res'
+            }
+        }
+        if (!playPreflight) {
+            signingConfigs {
+                playUpload {
+                    storeFile file(uploadKeyPath)
+                    storePassword uploadStorePassword
+                    keyAlias uploadKeyAlias
+                    keyPassword uploadKeyPassword
+                }
+            }
+        }
+    }
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            signingConfig = playDistribution ? (playPreflight ? null : signingConfigs.playUpload) : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {

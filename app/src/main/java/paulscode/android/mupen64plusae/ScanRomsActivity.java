@@ -124,7 +124,11 @@ public class ScanRomsActivity extends AppCompatActivity {
         Button filePickerButton = findViewById(R.id.buttonFilePicker);
         filePickerButton.setOnClickListener(v -> startFilePicker());
         Button enterPathButton = findViewById(R.id.buttonEnterPath);
-        enterPathButton.setOnClickListener(v -> ensureManageStoragePermission(this::startManualPathEntry));
+        if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) {
+            enterPathButton.setVisibility(android.view.View.GONE);
+        } else {
+            enterPathButton.setOnClickListener(v -> ensureManageStoragePermission(this::startManualPathEntry));
+        }
 
         AppData appData = new AppData(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && appData.useLegacyFileBrowser) {
@@ -263,6 +267,10 @@ public class ScanRomsActivity extends AppCompatActivity {
     }
 
     private void ensureManageStoragePermission(Runnable onGranted) {
+        if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) {
+            startSafFolderPicker();
+            return;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             new AlertDialog.Builder(this)
                     .setTitle(R.string.scanRomsDialog_storage_permission_title)

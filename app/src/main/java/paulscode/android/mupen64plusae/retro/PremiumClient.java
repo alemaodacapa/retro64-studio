@@ -29,7 +29,7 @@ public final class PremiumClient {
     }
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("retro64_premium_v2",Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);}
     public static boolean active(Context c){return prefs(c).getBoolean("verified_premium",false);}
-    private static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
+    public static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
     private static String code(Context c){return prefs(c).getString("recovery","");}
     private static String ensureCode(Context c){String old=code(c);if(!old.isEmpty())return old;byte[] b=new byte[32];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));String key=s.toString();prefs(c).edit().putString("recovery",key).commit();return key;}
     private static boolean hub(Context c){return api(c).startsWith("https://hubplayer.com.br/");}
@@ -89,6 +89,7 @@ public final class PremiumClient {
             .setPositiveButton("Verificar pagamento",(d,w)->refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo":"Pagamento ainda pendente de conciliação.");})).show();
     }
     private static void checkout(Activity a,Runnable changed,boolean pixOnly){
+        if(!direct(a)){notify(a,"Compras ainda não disponíveis nesta versão.");return;}
         if(hub(a)&&!pixOnly){EditText email=new EditText(a);email.setSingleLine(true);email.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);email.setHint("E-mail do comprador");
             new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00").setMessage("Pagamento único. Escolha Pix com QR Code ou Copia e Cola, cartão de crédito ou débito disponível no checkout oficial do Mercado Pago. Informe seu e-mail.").setView(email).setNegativeButton("Cancelar",null).setPositiveButton("Pagar no Mercado Pago",(d,w)->{String value=email.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){notify(a,"E-mail inválido.");return;}startCheckout(a,changed,false,value);}).show();return;}
         startCheckout(a,changed,pixOnly,null);
@@ -118,6 +119,10 @@ public final class PremiumClient {
         }).show();
     }
     public static void show(Activity a,Runnable changed){
+        if(!direct(a)){
+            new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setMessage("Compras ainda não disponíveis nesta versão.").setPositiveButton("Fechar",null).show();
+            return;
+        }
         String[] options=direct(a)?(hub(a)?new String[]{"Pagar R$ 5,00 — Pix ou cartão","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}:new String[]{"Desbloquear por R$ 5,00","Pix alternativo","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}):new String[]{"Verificar licença","Salvar código de recuperação","Restaurar compra"};
         new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setItems(options,(d,n)->{
             String opt=options[n];if(opt.startsWith("Desbloquear")||opt.startsWith("Pagar R$"))checkout(a,changed,false);

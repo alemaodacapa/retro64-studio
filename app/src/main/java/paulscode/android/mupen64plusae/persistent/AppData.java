@@ -44,6 +44,7 @@ import android.util.Log;
 
 import java.util.Locale;
 
+import paulscode.android.mupen64plusae.BuildConfig;
 import paulscode.android.mupen64plusae.util.DeviceUtil;
 import paulscode.android.mupen64plusae.util.PixelBuffer;
 
@@ -407,7 +408,7 @@ public class AppData
         isAndroidTv = uiModeManager != null && uiModeManager.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
 
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        useLegacyFileBrowser = (isAndroidTv ||
+        useLegacyFileBrowser = !BuildConfig.RETRO64_PLAY_DISTRIBUTION && (isAndroidTv ||
                 intent.resolveActivity(context.getPackageManager()) == null);
 
         manufacturer = android.os.Build.MANUFACTURER;

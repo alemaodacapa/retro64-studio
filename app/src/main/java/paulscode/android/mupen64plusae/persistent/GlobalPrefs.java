@@ -37,6 +37,7 @@ import android.view.KeyEvent;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.text.WordUtils;
 import paulscode.android.mupen64plusae.R;
+import paulscode.android.mupen64plusae.BuildConfig;
 
 import java.io.File;
 import java.io.IOException;
@@ -709,15 +710,15 @@ public class GlobalPrefs
 
         useFlatGameDataPath = mPreferences.getBoolean( "useFlatGameDataPath", false );
 
-        // Initialise storage type — default to "external" on first launch
+        // Play defaults to internal app storage; preserve the direct edition and existing SAF choices.
         String storageType = mPreferences.getString(GAME_DATA_STORAGE_TYPE, "");
         if (storageType.isEmpty()) {
-            storageType = "external";
+            storageType = BuildConfig.RETRO64_PLAY_DISTRIBUTION ? "internal" : "external";
             mPreferences.edit().putString(GAME_DATA_STORAGE_TYPE, storageType).apply();
         }
 
         String savedPath = mPreferences.getString(PATH_GAME_SAVES, "");
-        if (storageType.equals("external") && savedPath.isEmpty()) {
+        if (storageType.equals("external") && savedPath.isEmpty() && !BuildConfig.RETRO64_PLAY_DISTRIBUTION) {
             // Default save location: /sdcard/M64Plus
             File m64PlusDir = new File(Environment.getExternalStorageDirectory(), "M64Plus");
             if (!m64PlusDir.exists()) m64PlusDir.mkdirs();
@@ -726,7 +727,8 @@ public class GlobalPrefs
         }
         externalFileStoragePath = savedPath;
 
-        useExternalStorge = storageType.equals("external") && !TextUtils.isEmpty(externalFileStoragePath);
+        useExternalStorge = storageType.equals("external") && !TextUtils.isEmpty(externalFileStoragePath)
+                && (!BuildConfig.RETRO64_PLAY_DISTRIBUTION || "content".equals(Uri.parse(externalFileStoragePath).getScheme()));
 
         japanIplPath = mPreferences.getString(PATH_JAPAN_IPL_ROM, "");
 
