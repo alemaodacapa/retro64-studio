@@ -92,3 +92,15 @@ php ~/retro64-private/premium-v2-pix-admin.php revoke TXID END_TO_END_ID BANK_RE
 ```
 O mesmo EndToEndId não pode validar dois pedidos. A licença permanece pendente
 até o crédito confirmado. Arquivo de configuração e banco ficam privados.
+
+## Reforço de isolamento e staging
+Bancos sandbox agora usam o sufixo .sandbox e não são reaproveitados em produção.
+Pagamentos legados sem comprovação do ambiente são revalidados antes de conceder
+licença (não migrar aprovações de teste como reais). Pagamentos pendentes conhecidos
+bloqueiam uma nova compra mesmo quando o link original expirou. A API consulta
+também novas tentativas para uma mesma referência. Ainda é necessário homologar
+a conciliação real, incluindo pagamentos iniciados antes da expiração e eventos
+entregues com atraso. Em caso de dúvida, não pagar novamente.
+O pacote de staging contém apenas arquivos de fonte explicitamente permitidos;
+a extração e o SHA-256 são testados antes do upload. O workflow manual tem a
+opção stage_premium para transferir sem ativar a API de produção.

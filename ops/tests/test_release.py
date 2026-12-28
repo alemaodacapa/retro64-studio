@@ -47,6 +47,21 @@ class ReleaseTests(unittest.TestCase):
                 sha = self.make([(name,b"x",typ)])
                 with self.assertRaises(ValueError): release.stage(self.root, self.package, sha, f"fail{i}")
                 self.assertFalse((self.root / "releases" / f"fail{i}").exists())
+    def test_premium_source_allowlist(self):
+        sha = self.make([
+            ("server/premium/private", b"", tarfile.DIRTYPE),
+            ("server/premium/private/core.php", b"<?php", tarfile.REGTYPE),
+            ("server/premium/private/config.example.php", b"<?php", tarfile.REGTYPE),
+            ("server/premium/private/pix-admin.php", b"<?php", tarfile.REGTYPE),
+            ("server/premium/public/index.php", b"<?php", tarfile.REGTYPE),
+        ])
+        staged = release.stage(self.root,self.package,sha,"premium-source")
+        self.assertTrue((staged / "server/premium/private/core.php").is_file())
+        for i, name in enumerate(["server/premium/private/config.php",
+            "server/premium/private/.env", "server/premium/private/secret.json",
+            "other/private/core.php"]):
+            sha = self.make([(name,b"secret",tarfile.REGTYPE)])
+            with self.assertRaises(ValueError): release.stage(self.root,self.package,sha,f"private{i}")
     def test_duplicate_member_rejected(self):
         sha = self.make([("a",b"1",tarfile.REGTYPE),("a",b"2",tarfile.REGTYPE)])
         with self.assertRaises(ValueError): release.stage(self.root, self.package, sha,"duplicate")

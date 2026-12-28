@@ -131,3 +131,12 @@ calor tem prioridade. Não modifica configurações manuais, não tenta recupera
 automaticamente ROM protegida, não altera o núcleo gráfico durante a partida e
 não envia dados nem faz commits sem revisão. Jogos de cadência nativa inferior
 podem não se qualificar para uma subida automática.
+
+## Mini Studio — persistência da mídia
+A playlist mantém permissões SAF de leitura e a faixa atual passa a ser restaurada
+pelo URI em vez da posição da lista. Se uma autorização for revogada, a posição
+temporal antiga não será aplicada a outra faixa. Preparação assíncrona não inicia
+automaticamente reprodução após a Activity sair de primeiro plano.
+Testar em aparelho com mídia própria: importar várias faixas, trocar, girar tela,
+voltar à biblioteca/reabrir e revogar autorização de uma faixa; confirmar que
+a faixa correta e o ponto de reprodução retornam.

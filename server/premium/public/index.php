@@ -36,7 +36,7 @@ try {
         foreach($rows as $row){
             $payments=query($db,'SELECT id FROM premium_payments WHERE order_id=? LIMIT 10',[$row['id']])->fetchAll();
             if($payments){foreach($payments as $p)verifiedPayment($db,$cfg,mp($cfg,'GET','/v1/payments/'.rawurlencode($p['id'])));}
-            else {$r=mp($cfg,'GET','/v1/payments/search?external_reference='.rawurlencode($row['id']).'&limit=10');foreach($r['results']??[] as $p){if(isset($p['id']))verifiedPayment($db,$cfg,mp($cfg,'GET','/v1/payments/'.rawurlencode((string)$p['id'])));}}
+            {$r=mp($cfg,'GET','/v1/payments/search?external_reference='.rawurlencode($row['id']).'&limit=10');foreach($r['results']??[] as $p){if(isset($p['id'])&&!in_array((string)$p['id'],array_column($payments,'id'),true))verifiedPayment($db,$cfg,mp($cfg,'GET','/v1/payments/'.rawurlencode((string)$p['id'])));}}
         }
         reply(200,['premium'=>active($db,$acct),'known'=>true,'live_mode'=>(bool)$cfg['live_mode']]);
     }
@@ -50,6 +50,7 @@ try {
         if(pixPending($db,$acct)!==null){$db->exec('COMMIT');reply(200,pixOrder($db,$cfg,$acct));}
         $existing=query($db,"SELECT * FROM premium_orders WHERE account=? AND expires>? AND state IN ('creating','pending') ORDER BY created DESC LIMIT 1",[$acct,time()])->fetch();
         if($existing){$db->exec('COMMIT');if($existing['checkout']&&checkoutUrl($existing['checkout']))reply(200,['checkout_url'=>$existing['checkout'],'live_mode'=>(bool)$cfg['live_mode']]);reply(409,['error'=>'checkout_is_being_created']);}
+        if(hasUnsettledPayment($db,$acct)){$db->exec('COMMIT');reply(409,['error'=>'payment_pending']);}
         $id=bin2hex(random_bytes(16));$now=time();$expires=$now+1800;
         query($db,'INSERT INTO premium_orders VALUES(?,?,?,?,?,?)',[$id,$acct,$now,$expires,null,'creating']);$db->exec('COMMIT');
     }catch(Throwable $e){$db->exec('ROLLBACK');throw $e;}

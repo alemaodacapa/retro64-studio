@@ -2,22 +2,32 @@
 declare(strict_types=1);
 const PRICE_CENTS = 500;
 function db(array $cfg): PDO {
-    $p = new PDO('sqlite:' . $cfg['database'], null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+    // Sandbox uses a separate physical database; production cannot inherit test rows.
+    $database=$cfg['database'];
+    if(($cfg['live_mode']??false)!==true&&$database!==':memory:')$database.='.sandbox';
+    $p = new PDO('sqlite:' . $database, null, null, [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
     $p->exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
     $p->exec('CREATE TABLE IF NOT EXISTS premium_accounts (id TEXT PRIMARY KEY, secret_hash TEXT UNIQUE NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS premium_orders (id TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES premium_accounts(id), created INTEGER NOT NULL, expires INTEGER NOT NULL, checkout TEXT, state TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS premium_payments (id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES premium_orders(id), state TEXT NOT NULL, updated INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS premium_payments (id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES premium_orders(id), state TEXT NOT NULL, updated INTEGER NOT NULL, live_mode INTEGER);
       CREATE INDEX IF NOT EXISTS premium_orders_account ON premium_orders(account);
       CREATE INDEX IF NOT EXISTS premium_payments_order ON premium_payments(order_id);
       CREATE TABLE IF NOT EXISTS premium_pix (txid TEXT PRIMARY KEY, account TEXT NOT NULL REFERENCES premium_accounts(id), created INTEGER NOT NULL, amount_cents INTEGER NOT NULL, state TEXT NOT NULL, end_to_end TEXT UNIQUE, verified_at INTEGER, key_used TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS premium_pix_account ON premium_pix(account);
       CREATE TABLE IF NOT EXISTS premium_limits (key TEXT PRIMARY KEY, window INTEGER NOT NULL, hits INTEGER NOT NULL)');
+    // Older databases lack environment evidence. Reverify their payments before granting.
+    $p->exec('BEGIN IMMEDIATE');
+    try {
+        $cols=$p->query('PRAGMA table_info(premium_payments)')->fetchAll();
+        if(!in_array('live_mode',array_column($cols,'name'),true))$p->exec('ALTER TABLE premium_payments ADD COLUMN live_mode INTEGER');
+        $p->exec('COMMIT');
+    }catch(Throwable $e){$p->exec('ROLLBACK');throw $e;}
     return $p;
 }
 function query(PDO $db,string $sql,array $args=[]): PDOStatement {$s=$db->prepare($sql);$s->execute($args);return $s;}
 function active(PDO $db,string $account): bool {
     if(pixActive($db,$account))return true;
-    return (bool)query($db,"SELECT 1 FROM premium_payments p JOIN premium_orders o ON o.id=p.order_id WHERE o.account=? AND p.state='approved' LIMIT 1",[$account])->fetchColumn();
+    return (bool)query($db,"SELECT 1 FROM premium_payments p JOIN premium_orders o ON o.id=p.order_id WHERE o.account=? AND p.state='approved' AND p.live_mode=1 LIMIT 1",[$account])->fetchColumn();
 }
 function account(PDO $db,string $code,bool $create=false): ?string {
     if(!preg_match('/^[0-9a-f]{64}$/D',$code))return null;
@@ -40,8 +50,9 @@ function verifiedPayment(PDO $db,array $cfg,array $p): bool {
     if((float)($p['transaction_amount_refunded']??0)>0)$state='refunded';
     if(!in_array($state,['approved','pending','in_process','rejected','cancelled','refunded','charged_back','authorized','in_mediation'],true))$state='unknown';
     $updated=strtotime((string)($p['date_last_updated']??''));if($updated===false)return false;
-    query($db,'INSERT INTO premium_payments VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated=excluded.updated WHERE order_id=excluded.order_id AND (excluded.updated>updated OR (excluded.updated=updated AND excluded.state<>\'approved\'))',[$id,$order,$state,$updated]);
-    if($state==='approved')query($db,'UPDATE premium_orders SET state=? WHERE id=?',['paid',$order]);
+    $live=$p['live_mode']?1:0;
+    $stmt=query($db,"INSERT INTO premium_payments(id,order_id,state,updated,live_mode) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated=excluded.updated,live_mode=excluded.live_mode WHERE order_id=excluded.order_id AND (live_mode IS NULL OR live_mode=excluded.live_mode) AND (live_mode IS NULL OR excluded.updated>updated OR (excluded.updated=updated AND excluded.state<>'approved'))",[$id,$order,$state,$updated,$live]);
+    if($stmt->rowCount()>0&&$state==='approved')query($db,'UPDATE premium_orders SET state=? WHERE id=?',['paid',$order]);
     return true;
 }
 function mp(array $cfg,string $method,string $path,?array $body=null): array {
@@ -93,6 +104,9 @@ function pixCode(array $cfg,string $txid): string {
       pixTlv('62',pixTlv('05',$txid)).'6304';
     return $payload.pixCrc($payload);
 }
+function hasUnsettledPayment(PDO $db,string $acct): bool {
+    return (bool)query($db,"SELECT 1 FROM premium_payments p JOIN premium_orders o ON o.id=p.order_id WHERE o.account=? AND p.state IN ('pending','in_process','authorized','in_mediation','unknown') LIMIT 1",[$acct])->fetchColumn();
+}
 function pixPending(PDO $db,string $acct): ?array {
     $row=query($db,"SELECT * FROM premium_pix WHERE account=? AND state='pending' ORDER BY created DESC LIMIT 1",[$acct])->fetch();
     return $row===false?null:$row;
@@ -103,7 +117,7 @@ function pixOrder(PDO $db,array $cfg,string $acct): array {
     try {
         if(active($db,$acct)){$db->exec('COMMIT');return ['premium'=>true,'live_mode'=>true];}
         // Do not offer an alternative while a previously issued checkout can still be paid.
-        if(query($db,"SELECT 1 FROM premium_orders WHERE account=? AND state IN ('creating','pending') AND expires>? LIMIT 1",[$acct,time()])->fetchColumn())throw new RuntimeException('checkout_pending');
+        if(hasUnsettledPayment($db,$acct)||query($db,"SELECT 1 FROM premium_orders WHERE account=? AND state IN ('creating','pending') AND expires>? LIMIT 1",[$acct,time()])->fetchColumn())throw new RuntimeException('checkout_pending');
         $row=pixPending($db,$acct);
         if(!$row){
             $txid='R64'.strtoupper(bin2hex(random_bytes(11)));

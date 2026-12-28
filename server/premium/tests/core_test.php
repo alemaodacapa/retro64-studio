@@ -37,3 +37,29 @@ query($d,"UPDATE premium_pix SET state='refunded' WHERE txid=?",[$pix['pix_txid'
 check(!pixReady(array_replace($cfg,['live_mode'=>false])));
 echo "PASS: Pix BR Code, CRC, pending, verified credit, duplicate, refund
 ";
+
+// Even when sandbox approval has the same price, it cannot confer a live license.
+$sandbox=array_replace($cfg,['live_mode'=>false]);
+$testAccount=account($d,str_repeat('d',64),true);
+$testOrder=str_repeat('f',32);
+query($d,'INSERT INTO premium_orders VALUES(?,?,?,?,?,?)',[$testOrder,$testAccount,time(),time()+60,null,'pending']);
+check(verifiedPayment($d,$sandbox,array_replace($p,['id'=>'1234','external_reference'=>$testOrder,'live_mode'=>false])));
+check(!active($d,$testAccount));
+// Legacy approval without verified environment is not enough.
+query($d,"INSERT INTO premium_payments(id,order_id,state,updated) VALUES(?,?,?,?)",['1235',$testOrder,'approved',1]);
+check(!active($d,$testAccount));
+$pending=account($d,str_repeat('9',64),true);$pendingOrder=str_repeat('9',32);
+query($d,'INSERT INTO premium_orders VALUES(?,?,?,?,?,?)',[$pendingOrder,$pending,time()-3600,time()-1800,null,'pending']);
+check(verifiedPayment($d,$cfg,array_replace($p,['id'=>'1236','external_reference'=>$pendingOrder,'status'=>'pending'])));
+check(hasUnsettledPayment($d,$pending));
+try{pixOrder($d,$cfg,$pending);throw new LogicException('unsafe duplicate checkout');}catch(RuntimeException $e){check($e->getMessage()==='checkout_pending');}
+echo "PASS: sandbox isolation, legacy verification, unsettled payment guard\n";
+
+$tmp=tempnam(sys_get_temp_dir(),'r64db');unlink($tmp);
+try {
+    $prod=db(array_replace($cfg,['database'=>$tmp]));
+    $test=db(array_replace($sandbox,['database'=>$tmp]));
+    account($test,str_repeat('8',64),true);
+    check(account($prod,str_repeat('8',64))===null);
+    unset($prod,$test);
+} finally {foreach(glob($tmp.'*') as $file)unlink($file);}

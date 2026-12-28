@@ -54,10 +54,21 @@ def locked(root):
         fcntl.flock(f, fcntl.LOCK_EX)
         yield root
 
-def path_for(name):
+# Only these reviewed, non-secret source files may appear under private/.
+PREMIUM_SOURCE = {
+    "server/premium/private/core.php",
+    "server/premium/private/config.example.php",
+    "server/premium/private/pix-admin.php",
+}
+def path_for(name, is_directory=False):
     if not name or "\\" in name or "\x00" in name or name.startswith("/"):
         raise ValueError("unsafe archive path")
     parts = PurePosixPath(name).parts
+    normalized = "/".join(parts)
+    if normalized == "server/premium/private" and is_directory:
+        return Path(*parts)
+    if normalized in PREMIUM_SOURCE and not is_directory:
+        return Path(*parts)
     if not parts or any(p in {"..", "."} or p.lower() in FORBIDDEN or
                        p.lower().startswith(".env.") or p.lower().endswith((".pem", ".key", ".jks", ".keystore", ".sqlite", ".sqlite3", ".db"))
                        for p in parts):
@@ -76,7 +87,7 @@ def extract(package, dest):
                 raise ValueError("too many archive members")
             if m.isdir() and m.name in {".", "./"}:
                 continue
-            rel = path_for(m.name)
+            rel = path_for(m.name, m.isdir())
             if rel in seen:
                 raise ValueError("duplicate archive member")
             seen.add(rel)

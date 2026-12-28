@@ -119,12 +119,17 @@ public class Retro64StudioActivity extends Activity {
     }
     private void restore(){
         try{JSONArray a=new JSONArray(prefs.getString("playlist","[]"));for(int i=0;i<a.length()&&i<MAX_ITEMS;i++){Uri u=Uri.parse(a.getString(i));boolean grant=false;for(android.content.UriPermission p:getContentResolver().getPersistedUriPermissions())if(p.isReadPermission()&&p.getUri().equals(u)){grant=true;break;}if(grant&&!playlist.contains(u))playlist.add(u);}}catch(Exception ignored){}
-        index=Math.max(0,Math.min(prefs.getInt("index",0),playlist.size()-1));resumePosition=Math.max(0,prefs.getInt("position",0));
+        // Restore by URI, not list index: a revoked SAF grant can shift the list.
+        String previous=prefs.getString("selected_uri","");
+        int saved=prefs.getInt("index",0);
+        int found=previous.isEmpty()?-1:playlist.indexOf(Uri.parse(previous));
+        index=found>=0?found:Math.max(0,Math.min(saved,playlist.size()-1));
+        resumePosition=found>=0?Math.max(0,prefs.getInt("position",0)):0;
     }
     private void savePlayback(){
         if(ready){try{resumePosition=player.getCurrentPosition();}catch(Exception ignored){}}
         JSONArray arr=new JSONArray();for(Uri u:playlist)arr.put(u.toString());
-        prefs.edit().putString("playlist",arr.toString()).putInt("index",index).putInt("position",resumePosition).apply();
+        prefs.edit().putString("playlist",arr.toString()).putInt("index",index).putString("selected_uri",playlist.isEmpty()?"":playlist.get(index).toString()).putInt("position",resumePosition).apply();
     }
     private void move(int delta){if(playlist.isEmpty())return;index=(index+delta+playlist.size())%playlist.size();resumePosition=0;refreshSelector();load(true);}
     private void load(boolean autoplay){
@@ -155,6 +160,6 @@ public class Retro64StudioActivity extends Activity {
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     private final Runnable tick=new Runnable(){public void run(){if(ready){try{int p=player.getCurrentPosition(),d=player.getDuration();if(!dragging)seek.setProgress(p);clock.setText(time(p)+" / "+time(d));play.setText(player.isPlaying()?"Ⅱ":"▶");}catch(Exception ignored){}}handler.postDelayed(this,300);}};
     private String time(int ms){int s=Math.max(0,ms)/1000;return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60);}
-    @Override protected void onPause(){super.onPause();savePlayback();if(ready)player.pause();}
+    @Override protected void onPause(){super.onPause();autoPlay=false;savePlayback();if(ready)player.pause();}
     @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);player.stopPlayback();super.onDestroy();}
 }

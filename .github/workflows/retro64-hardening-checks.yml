@@ -5,6 +5,11 @@ on:
   pull_request:
     branches: [retro64-studio-v1.6]
   workflow_dispatch:
+    inputs:
+      stage_premium:
+        description: 'Upload verified source to private staging only (no live activation)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -113,7 +118,7 @@ jobs:
           path: dist/
           retention-days: 30
   premium-stage:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/retro64-v1.6-hardening' && (contains(toJSON(github.event.head_commit.added), 'server/premium/') || contains(toJSON(github.event.head_commit.modified), 'server/premium/'))
+    if: github.ref == 'refs/heads/retro64-v1.6-hardening' && ((github.event_name == 'workflow_dispatch' && inputs.stage_premium) || (github.event_name == 'push' && (contains(toJSON(github.event.head_commit.added), 'server/premium/') || contains(toJSON(github.event.head_commit.modified), 'server/premium/'))))
     needs: [local-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -134,7 +139,8 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           printf '%s\n' "$SSH_KEY" > "$d/key"
           printf '%s\n' "$SSH_HOSTS" > "$d/known_hosts"
-          tar -czf "$d/premium.tar.gz" server/premium docs/RETRO64-PREMIUM.md
+          tar -czf "$d/premium.tar.gz" server/premium/private/core.php server/premium/private/config.example.php server/premium/private/pix-admin.php server/premium/public/index.php server/premium/tests/core_test.php docs/RETRO64-PREMIUM.md
+          python3 ops/release.py stage --root "$d/staged" --package "$d/premium.tar.gz" --sha256 "$(sha256sum "$d/premium.tar.gz" | cut -d ' ' -f1)" --release "${GITHUB_SHA}"
           expected=$(sha256sum "$d/premium.tar.gz" | cut -d ' ' -f1)
           response=$(ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/known_hosts" -o ConnectTimeout=30 -o ConnectionAttempts=3 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -i "$d/key" -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" upload < "$d/premium.tar.gz")
           grep -qx RETRO64_UPLOAD_OK <<< "$response"
