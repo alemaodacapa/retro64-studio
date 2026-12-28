@@ -263,7 +263,8 @@ public class GalleryItem
                 if (tempActivity != null) {
                     LinearLayout linearLayout = view.findViewById( R.id.galleryItem );
                     GalleryActivity activity = (GalleryActivity) tempActivity;
-
+                    tv1.setTextColor(activity.retro64CardTextColor());
+                    linearLayout.setOrientation(LinearLayout.VERTICAL);
                     if( item.isHeading )
                     {
                         tv1.setText( item.toString().toUpperCase() );
@@ -298,6 +299,21 @@ public class GalleryItem
                         LinearLayout layout = view.findViewById( R.id.info );
                         layout.getLayoutParams().width = activity.galleryWidth;
                         layout.getLayoutParams().height = (int)(activity.getResources().getDimension( R.dimen.galleryTextHeight )*item.scale);
+                        LinearLayout.LayoutParams info=(LinearLayout.LayoutParams)layout.getLayoutParams();info.weight=0;
+                        if(activity.retro64ClassicMode()){
+                            linearLayout.setOrientation(LinearLayout.HORIZONTAL);
+                            linearLayout.setGravity(Gravity.CENTER_VERTICAL);
+                            int mini=Math.round(56*activity.getResources().getDisplayMetrics().density);
+                            artView.getLayoutParams().width=mini;artView.getLayoutParams().height=(int)(mini/activity.galleryAspectRatio);
+                            info.width=0;info.height=LinearLayout.LayoutParams.WRAP_CONTENT;info.weight=1;
+                            tv1.setPadding(mini/4,0,mini/6,0);tv1.setTextSize(TypedValue.COMPLEX_UNIT_SP,15);
+                            tv1.setGravity(Gravity.CENTER_VERTICAL);
+                            if(view.getLayoutParams()!=null)view.getLayoutParams().width=ViewGroup.LayoutParams.MATCH_PARENT;
+                        }else{
+                            linearLayout.setGravity(Gravity.NO_GRAVITY);tv1.setGravity(Gravity.START);
+                            if(view.getLayoutParams()!=null)view.getLayoutParams().width=ViewGroup.LayoutParams.WRAP_CONTENT;
+                        }
+                        layout.setLayoutParams(info);
                     }
                 }
             }
