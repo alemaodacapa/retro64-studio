@@ -64,6 +64,7 @@
                     <ImageButton android:id="@+id/retro64Remove" android:visibility="gone" android:layout_width="44dp" android:layout_height="42dp" android:src="@android:drawable/ic_menu_delete" android:contentDescription="Retirar jogo da coleção"/>
                 </LinearLayout>
                 <Button android:id="@+id/retro64Privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Opções de privacidade" android:visibility="gone"/>
+                <Button android:id="@+id/retro64Donate" android:layout_width="match_parent" android:layout_height="38dp" android:minHeight="0dp" android:text="Doar pelo PayPal" android:textSize="12sp" android:textAllCaps="false" android:backgroundTint="#FFD140" android:textColor="#17202A" android:visibility="gone"/>
             </LinearLayout>
 
             <androidx.appcompat.widget.Toolbar
@@ -151,21 +152,9 @@
             tools:ignore="ContentDescription" />
 
             </FrameLayout>
-<FrameLayout android:id="@+id/retro64BannerSlot" android:layout_width="match_parent" android:layout_height="50dp" android:layout_gravity="bottom" android:layout_marginBottom="0dp" android:elevation="2dp" android:visibility="gone" android:background="#05130E"/>
-<!-- Reserved advertising area -->
-        <TextView
-            android:id="@+id/retro64AdSpace"
-            android:layout_width="match_parent"
-            android:layout_height="56dp"
-            android:layout_gravity="bottom"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:layout_marginBottom="8dp"
-            android:background="#1E293B"
-            android:gravity="center"
-            android:visibility="gone" android:text="Espaco reservado para publicidade"
-            android:textColor="#CBD5E1"
-            android:textSize="12sp" />
+            <!-- Separate non-overlapping rows. First-party links never replace a Google SDK ad. -->
+            <FrameLayout android:id="@+id/retro64HouseSlot" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" android:layout_marginTop="4dp" android:layout_marginBottom="8dp" android:visibility="gone"/>
+            <FrameLayout android:id="@+id/retro64BannerSlot" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="4dp" android:layout_marginBottom="8dp" android:visibility="gone" android:background="#05130E"/>
 
         <LinearLayout android:id="@+id/retro64Footer" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:layout_marginBottom="0dp" android:orientation="horizontal" android:padding="4dp" android:background="#05130E">
 <Button android:id="@+id/retro64Home" android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_margin="3dp" android:text="Início" android:textSize="12sp" android:textAllCaps="false" android:padding="4dp" /><Button android:id="@+id/retro64NavGames" android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_margin="3dp" android:text="Jogos" android:textSize="12sp" android:textAllCaps="false" android:padding="4dp" /><Button android:id="@+id/retro64MiniStudio" android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_margin="3dp" android:text="Studio" android:textSize="12sp" android:textAllCaps="false" android:padding="4dp" android:onClick="onRetro64MiniStudioClick"/><Button android:id="@+id/retro64Media" android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_margin="3dp" android:text="Mídia" android:textSize="12sp" android:textAllCaps="false" android:padding="4dp" /><Button android:id="@+id/retro64Premium" android:layout_width="0dp" android:layout_weight="1" android:layout_height="54dp" android:layout_margin="3dp" android:text="Premium" android:textSize="12sp" android:textAllCaps="false" android:padding="4dp" /></LinearLayout>

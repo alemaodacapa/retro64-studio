@@ -80,6 +80,9 @@
         <meta-data android:name="retro64_direct_checkout" android:value="${retro64DirectCheckout}" />
         <meta-data android:name="retro64_premium_host" android:value="${retro64PremiumHost}" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${retro64AdMobApplicationId}" />
+        <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true" />
+        <!-- Analytics is initialized only after explicit opt-in and neutral age selection. -->
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
 
         <service android:name="paulscode.android.mupen64plusae.retro.GameCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>
         <service android:name="paulscode.android.mupen64plusae.retro.AudioCaptureService" android:process=":EmulationProcess" android:foregroundServiceType="mediaProjection" android:exported="false"/>

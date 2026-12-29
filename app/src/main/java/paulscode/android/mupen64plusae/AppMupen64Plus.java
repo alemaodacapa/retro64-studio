@@ -28,5 +28,15 @@ public class AppMupen64Plus extends Application
     public void onCreate()
     {
         super.onCreate();
+        // Reset the Play age gate on main process start. The separate emulation process consumes only the local gate.
+        String name=null;
+        if(android.os.Build.VERSION.SDK_INT>=28)name=Application.getProcessName();
+        else {
+            android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+            java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes=am==null?null:am.getRunningAppProcesses();
+            if(processes!=null)for(android.app.ActivityManager.RunningAppProcessInfo process:processes)
+                if(process.pid==android.os.Process.myPid()){name=process.processName;break;}
+        }
+        if(name==null||getPackageName().equals(name))paulscode.android.mupen64plusae.retro.PrivacyGate.clearStoreSignalAtAppStart(this);
     }
 }

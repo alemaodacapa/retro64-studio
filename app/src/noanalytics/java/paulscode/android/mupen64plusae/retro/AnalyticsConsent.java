@@ -8,4 +8,5 @@ public final class AnalyticsConsent {
     private AnalyticsConsent() {}
     public static boolean available(Context c) { return false; }
     public static void show(Activity a) {}
+    public static boolean applyPreference(Context c,boolean enabled) { return false; } 
 }

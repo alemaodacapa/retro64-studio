@@ -3,10 +3,9 @@ package paulscode.android.mupen64plusae.retro;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.widget.Toast;
-import androidx.appcompat.app.AlertDialog;
 
 import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
 import com.google.firebase.analytics.FirebaseAnalytics;
 import java.util.EnumMap;
 
@@ -18,29 +17,35 @@ public final class AnalyticsConsent {
     private static final String KEY = "analytics_enabled";
     private AnalyticsConsent() {}
     public static boolean available(Context c) {
-        if (!PKG.equals(c.getPackageName())) return false;
-        try { return FirebaseApp.getInstance() != null; }
-        catch (IllegalStateException e) { return false; }
+        return PKG.equals(c.getPackageName())&&FirebaseOptions.fromResource(c)!=null;
     }
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
     public static void show(Activity a) {
         if (!available(a)) return;
-        boolean on = prefs(a).getBoolean(KEY, false);
-        AlertDialog.Builder dialog = new AlertDialog.Builder(a)
-            .setTitle("Privacidade e medição")
-            .setMessage("Medição opcional: permite enviar ao Google Analytics estatísticas de uso e informações técnicas do aplicativo. Não enviamos nomes de jogos, arquivos, conversas, áudio ou dados de compra. A publicidade personalizada fica desativada para este SDK. Você pode continuar usando o Retro64 com a medição desligada e mudar sua escolha aqui a qualquer momento.")
-            .setNegativeButton("Fechar", null);
-        dialog.setPositiveButton(on ? "Desativar medição" : "Autorizar medição", (d,w) -> {
-            boolean ok = setEnabled(a, !on);
-            Toast.makeText(a, ok ? (!on ? "Medição ativada" : "Medição desativada") :
-                "Não foi possível alterar a medição.", Toast.LENGTH_LONG).show();
-        }).show();
+        // Use the unified local privacy choice so age and consent cannot diverge.
+        PrivacyGate.review(a,null);
+    }
+    public static synchronized boolean applyPreference(Context context, boolean enabled) {
+        if (!available(context)) return false;
+        enabled=enabled&&PrivacyGate.canMeasure(context);
+        if(!enabled){
+            try{FirebaseApp.getInstance();}catch(IllegalStateException notInitialized){
+                prefs(context).edit().putBoolean(KEY,false).commit();return true;
+            }
+        }
+        return setEnabled(context,enabled);
     }
     private static boolean setEnabled(Context context, boolean enabled) {
         if (!available(context)) return false;
+        if(enabled&&!PrivacyGate.canMeasure(context))return false;
         try {
+            if(enabled){
+                try{FirebaseApp.getInstance();}catch(IllegalStateException absent){
+                    if(FirebaseApp.initializeApp(context.getApplicationContext())==null)return false;
+                }
+            }
             FirebaseAnalytics analytics = FirebaseAnalytics.getInstance(context.getApplicationContext());
             // Stop collection first and set every advertising consent explicitly.
             analytics.setAnalyticsCollectionEnabled(false);

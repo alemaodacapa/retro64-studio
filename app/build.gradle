@@ -157,6 +157,7 @@ dependencies {
     if (analyticsEnabled) implementation 'com.google.firebase:firebase-analytics:24.0.0'
     if (playDistribution) {
         implementation 'com.android.billingclient:billing:8.3.0'
+        implementation 'com.google.android.play:age-signals:0.0.6'
     }
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'

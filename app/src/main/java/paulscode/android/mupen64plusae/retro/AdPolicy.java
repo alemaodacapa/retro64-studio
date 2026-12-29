@@ -8,6 +8,9 @@ public final class AdPolicy {
         return !premium && portrait;
     }
 
+    /** Native cards use the larger row only on phones/tablets with room for the library. */
+    public static boolean preferNative(int screenHeightDp) { return screenHeightDp >= 840; }
+
     public static boolean allowNetwork(boolean premium, boolean debug, boolean launchApproved, boolean testAds) {
         return !premium && (testAds || (!debug && launchApproved));
     }

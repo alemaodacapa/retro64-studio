@@ -19,6 +19,12 @@ import java.io.InputStream;
 import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.WeakHashMap;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import org.json.JSONArray;
 
 /** Server-authoritative lifetime entitlement. No Mercado Pago or GitHub secrets in APK. */
 public final class PremiumClient {
@@ -30,7 +36,7 @@ public final class PremiumClient {
         return "hubplayer.com.br".equals(host)?"https://hubplayer.com.br/?p=retro64_api&action=":"https://"+host+"/retro64/api/premium/index.php?action=";
     }
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("retro64_premium_v2",Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);}
-    public static boolean active(Context c){return prefs(c).getBoolean("verified_premium",false)||PlayPremium.active(c);}
+    public static boolean active(Context c){return play()?PlayPremium.active(c):direct(c)&&code(c).matches("[a-f0-9]{64}")&&prefs(c).getBoolean("verified_premium",false);}
     public static boolean play(){return PlayPremium.available();}
     public static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
     private static String code(Context c){return prefs(c).getString("recovery","");}
@@ -68,12 +74,81 @@ public final class PremiumClient {
     private static void notify(Activity a,String s){Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
     private static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
     private static void verified(Activity a,String key,JSONObject result){
-        if(!code(a).equals(key))return;
-        // A sandbox purchase cannot unlock production entitlement.
-        if(result.has("premium")&&result.optBoolean("live_mode",false)&&result.optBoolean("known",true))prefs(a).edit().putBoolean("verified_premium",result.optBoolean("premium",false)).apply();
-        else if(result.has("known")&&!result.optBoolean("known")&&!active(a))prefs(a).edit().putBoolean("verified_premium",false).apply();
+        if(play()||!direct(a)||!code(a).equals(key)||!result.optBoolean("live_mode",false))return;
+        // Only an explicit authoritative live status can grant/revoke an entitlement.
+        boolean before=active(a);
+        boolean next=EntitlementPolicy.resolve(before,result.optBoolean("live_mode",false),
+            result.has("known"),result.optBoolean("known",false),result.has("premium"),result.optBoolean("premium",false));
+        if(before!=next)prefs(a).edit().putBoolean("verified_premium",next).commit();
+        if(before!=active(a))entitlementChanged(a);
     }
-    public static void refresh(Activity a,Runnable changed){if(play())PlayPremium.refresh(a,changed);String key=code(a);if(key.isEmpty())return;new Thread(()->{try{JSONObject result=request(a,"status",key);a.runOnUiThread(()->{if(!alive(a))return;verified(a,key,result);changed.run();});}catch(Exception ignored){/* preserve last verified offline entitlement */}},"Retro64-license").start();}
+    private static final Handler MAIN=new Handler(Looper.getMainLooper());
+    private static final String CHANGE_ACTION="br.com.hubplayer.retro64studio.ENTITLEMENT_CHANGED";
+    private static final WeakHashMap<Activity,Runnable> WATCHERS=new WeakHashMap<>();
+    private static final WeakHashMap<Activity,android.content.BroadcastReceiver> RECEIVERS=new WeakHashMap<>();
+    /** Not exported; only package-private state is signaled. No receipt, token, or key is transmitted. */
+    static void entitlementChanged(Context c){
+        c.sendBroadcast(new Intent(CHANGE_ACTION).setPackage(c.getPackageName()));
+    }
+    private static final java.util.concurrent.atomic.AtomicBoolean STATUS_IN_FLIGHT=new java.util.concurrent.atomic.AtomicBoolean();
+    private static long statusSequence;
+    public static void refresh(Activity a,Runnable changed){refresh(a,changed,false);}
+    private static void refresh(Activity a,Runnable changed,boolean automatic){
+        if(play()){PlayPremium.refresh(a,changed);return;}
+        if(!direct(a))return;
+        String key=code(a);if(!key.matches("[a-f0-9]{64}"))return;
+        if(!STATUS_IN_FLIGHT.compareAndSet(false,true)){
+            if(!automatic&&alive(a))notify(a,"Verificação já em andamento. Aguarde a confirmação.");
+            return;
+        }
+        final long sequence=++statusSequence;
+        new Thread(()->{
+            JSONObject latest=null;
+            try{latest=request(a,"status",key);}catch(Exception ignored){/* preserve last verified offline entitlement */}
+            final JSONObject result=latest;
+            a.runOnUiThread(()->{
+                try{
+                    if(result!=null&&sequence==statusSequence&&key.equals(code(a))){
+                        // Persist verified status even if the user opened another Activity while waiting.
+                        verified(a,key,result);
+                        if(alive(a)&&changed!=null)changed.run();
+                    }else if(!automatic&&alive(a))notify(a,"Não foi possível confirmar agora. Sua licença verificada foi preservada.");
+                }finally{STATUS_IN_FLIGHT.set(false);}
+            });
+        },"Retro64-license").start();
+    }
+    /** Foreground-only check. A pending hosted payment can become confirmed without another tap. */
+    public static void watch(Activity a,Runnable changed){
+        unwatch(a);
+        final Runnable task=new Runnable(){boolean first=true;boolean last=active(a);
+            public void run(){
+                if(!alive(a)||WATCHERS.get(a)!=this)return;
+                boolean now=active(a);
+                if(now!=last){last=now;if(changed!=null)changed.run();}
+                if(first||(!now&&(play()||code(a).matches("[a-f0-9]{64}"))))refresh(a,()->{
+                    boolean next=active(a);
+                    if(next!=last){last=next;if(changed!=null)changed.run();}
+                },true);
+                first=false;
+                MAIN.postDelayed(this,30000);
+            }};
+        WATCHERS.put(a,task);
+        android.content.BroadcastReceiver receiver=new android.content.BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){
+                if(alive(a)&&WATCHERS.containsKey(a)&&CHANGE_ACTION.equals(intent.getAction())&&changed!=null)changed.run();
+            }};
+        try{
+            androidx.core.content.ContextCompat.registerReceiver(a,receiver,new android.content.IntentFilter(CHANGE_ACTION),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+            RECEIVERS.put(a,receiver);
+        }catch(RuntimeException ignored){/* foreground polling still checks receipt state */}
+        task.run();
+    }
+    public static void unwatch(Activity a){
+        Runnable task=WATCHERS.remove(a);if(task!=null)MAIN.removeCallbacks(task);
+        android.content.BroadcastReceiver receiver=RECEIVERS.remove(a);
+        if(receiver!=null)try{a.unregisterReceiver(receiver);}catch(IllegalArgumentException ignored){}
+    }
+
     private static void showPix(Activity a,String key,JSONObject result,Runnable changed){
         String payload=result.optString("pix_payload"),txid=result.optString("pix_txid");
         if(!result.optBoolean("live_mode")||result.optInt("price_cents")!=500||!result.optString("pix_key").equals("atendimento@monetizabrasil.com.br")||!txid.matches("[A-Z0-9]{1,25}")||payload.length()>1000||!payload.startsWith("000201")||!payload.contains("54045.00")||!payload.contains("atendimento@monetizabrasil.com.br")){
@@ -94,7 +169,7 @@ public final class PremiumClient {
     private static void checkout(Activity a,Runnable changed,boolean pixOnly){
         if(!direct(a)){notify(a,"Compras ainda não disponíveis nesta versão.");return;}
         if(hub(a)&&!pixOnly){EditText email=new EditText(a);email.setSingleLine(true);email.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);email.setHint("E-mail do comprador");
-            new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00").setMessage("Pagamento único. Escolha Pix com QR Code ou Copia e Cola, cartão de crédito ou débito disponível no checkout oficial do Mercado Pago. Informe seu e-mail.").setView(email).setNegativeButton("Cancelar",null).setPositiveButton("Pagar no Mercado Pago",(d,w)->{String value=email.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){notify(a,"E-mail inválido.");return;}startCheckout(a,changed,false,value);}).show();return;}
+            new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00").setMessage("Pagamento único no checkout oficial do Mercado Pago. Os meios de pagamento disponíveis são exibidos pelo provedor. Informe seu e-mail.").setView(email).setNegativeButton("Cancelar",null).setPositiveButton("Pagar no Mercado Pago",(d,w)->{String value=email.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){notify(a,"E-mail inválido.");return;}startCheckout(a,changed,false,value);}).show();return;}
         startCheckout(a,changed,pixOnly,null);
     }
     private static void startCheckout(Activity a,Runnable changed,boolean pixOnly,String email){
@@ -105,8 +180,7 @@ public final class PremiumClient {
             try{result=request(a,pixOnly?"pix":"checkout",key,email);}catch(Exception e){if(pixOnly||hub(a))throw e;result=request(a,"pix",key);}
             final JSONObject response=result;a.runOnUiThread(()->{if(!alive(a)||!key.equals(code(a)))return;boolean old=active(a);verified(a,key,response);if(old!=active(a))changed.run();
                 if(response.has("pix_payload")){showPix(a,key,response,changed);return;}
-                String url=response.optString("checkout_url","");if(trustedCheckout(url)){
-                    if(!response.optBoolean("live_mode",false))notify(a,"Ambiente de teste — não desbloqueia Premium real.");
+                String url=response.optString("checkout_url","");if(trustedCheckout(url)&&response.optBoolean("live_mode",false)&&response.optInt("price_cents")==500){
                     try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){notify(a,"Navegador indisponível.");}
                 }else notify(a,active(a)?"Premium já ativo.":"Checkout indisponível.");
             });
@@ -116,8 +190,8 @@ public final class PremiumClient {
         EditText input=new EditText(a);input.setSingleLine(true);input.setHint("Código privado de recuperação");
         new AlertDialog.Builder(a).setTitle("Restaurar Premium").setMessage("Use o código privado salvo na compra. Não compartilhe esse código.").setView(input).setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
             String key=input.getText().toString().trim().toLowerCase(Locale.ROOT);if(!key.matches("[a-f0-9]{64}")){notify(a,"Código inválido.");return;}
-            new Thread(()->{try{JSONObject result=request(a,"status",key);a.runOnUiThread(()->{if(!alive(a))return;if(result.optBoolean("premium")&&result.optBoolean("live_mode")){
-                prefs(a).edit().putString("recovery",key).putBoolean("verified_premium",true).commit();changed.run();notify(a,"Premium restaurado.");
+            new Thread(()->{try{JSONObject result=request(a,"status",key);a.runOnUiThread(()->{if(!alive(a))return;if(EntitlementPolicy.resolve(false,result.optBoolean("live_mode",false),result.has("known"),result.optBoolean("known",false),result.has("premium"),result.optBoolean("premium",false))){
+                prefs(a).edit().putString("recovery",key).putBoolean("verified_premium",true).commit();entitlementChanged(a);changed.run();notify(a,"Premium restaurado.");
             }else notify(a,"Nenhuma licença ativa para este código.");});}catch(Exception e){a.runOnUiThread(()->{if(alive(a))notify(a,"Não foi possível verificar a licença.");});}},"Retro64-restore").start();
         }).show();
     }
@@ -154,39 +228,81 @@ public final class PremiumClient {
                 }catch(Exception e){a.runOnUiThread(()->{if(alive(a))notify(a,failureMessage(e));});}},"Retro64-paypal").start();
             }).show();
     }
+    private static final class Availability{
+        final boolean mercado,paypal,donation,standalonePix;
+        final List<String> methods;
+        Availability(JSONObject h){
+            boolean live=h.optBoolean("ok",false)&&h.optBoolean("live_mode",false)&&h.optInt("price_cents")==500;
+            mercado=live&&h.optBoolean("checkout_available",false);
+            paypal=live&&h.optBoolean("paypal_available",false);
+            donation=h.optBoolean("donation_available",false);
+            standalonePix=live&&h.optBoolean("standalone_pix_available",false);
+            ArrayList<String> m=new ArrayList<>();JSONArray advertised=h.optJSONArray("payment_methods");
+            if(mercado&&advertised!=null)for(int i=0;i<advertised.length();i++){
+                String providerMethod=advertised.optString(i);
+                String label="pix".equals(providerMethod)&&h.optBoolean("pix_available",false)?"Pix":
+                    "credit_card".equals(providerMethod)?"Cartão de crédito":
+                    "debit_card".equals(providerMethod)?"Cartão de débito":null;
+                if(label!=null&&!m.contains(label))m.add(label);
+            }
+            methods=m;
+        }
+    }
+    private static Availability availability(Activity a){
+        try{return new Availability(directHealth(a));}catch(Exception unavailable){return new Availability(new JSONObject());}
+    }
+    /** Donation is independent of entitlement and never available in the Play variant. */
+    public static void updateDonationButton(Activity a,View button){
+        if(button==null)return;
+        button.setVisibility(View.GONE);
+        if(play()||!DirectSupport.available(a)||!hub(a)||!PrivacyGate.showHouse(a))return;
+        new Thread(()->{
+            boolean enabled=availability(a).donation;
+            a.runOnUiThread(()->{if(!alive(a))return;button.setVisibility(enabled&&PrivacyGate.showHouse(a)?View.VISIBLE:View.GONE);
+                button.setOnClickListener(v->requestDonation(a,button));});
+        },"Retro64-support-options").start();
+    }
+    private static void requestDonation(Activity a,View button){
+        if(play()||!DirectSupport.available(a)||!hub(a)||!PrivacyGate.showHouse(a))return;
+        new Thread(()->{
+            boolean enabled=availability(a).donation;
+            a.runOnUiThread(()->{if(!alive(a))return;if(enabled&&PrivacyGate.showHouse(a))DirectSupport.donate(a);
+                else {button.setVisibility(View.GONE);notify(a,"Contribuições indisponíveis no momento.");}});
+        },"Retro64-support").start();
+    }
     public static void show(Activity a,Runnable changed){
         if(play()){PlayPremium.show(a,changed);return;}
         if(!direct(a)){
             new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setMessage("Compras ainda não disponíveis nesta versão.").setPositiveButton("Fechar",null).show();
             return;
         }
-        if(hub(a)&&DirectSupport.available(a)){
-            notify(a,"Consultando opções de pagamento…");
-            new Thread(()->{
-                boolean paypal=false,donate=false;
-                try{JSONObject h=directHealth(a);paypal=h.optBoolean("ok")&&h.optBoolean("paypal_available")&&h.optBoolean("live_mode")&&h.optInt("price_cents")==500;donate=h.optBoolean("donation_available");}catch(Exception ignored){}
-                final boolean pp=paypal,don=donate;
-                a.runOnUiThread(()->{if(alive(a))showDirectMenu(a,changed,pp,don);});
-            },"Retro64-payment-options").start();
-            return;
-        }
-        showDirectMenu(a,changed,false,false);
+        notify(a,"Consultando opções de pagamento…");
+        new Thread(()->{
+            Availability options=availability(a);
+            a.runOnUiThread(()->{if(alive(a))showDirectMenu(a,changed,options);});
+        },"Retro64-payment-options").start();
     }
-    private static void showDirectMenu(Activity a,Runnable changed,boolean paypal,boolean donation){
+    private static void showDirectMenu(Activity a,Runnable changed,Availability available){
         if(play()||!direct(a))return;
         ArrayList<String> choices=new ArrayList<>();
-        if(!active(a)){
-            if(hub(a)){choices.add("Pagar R$ 5,00 — Pix ou cartão");if(paypal)choices.add("PayPal — remover anúncios por R$ 5,00");}
-            else choices.addAll(Arrays.asList("Desbloquear por R$ 5,00","Pix alternativo"));
+        if(!active(a)&&PrivacyGate.showHouse(a)){
+            if(available.mercado){
+                if(available.methods.isEmpty())choices.add("Mercado Pago — R$ 5,00");
+                else for(String method:available.methods)choices.add(method+" via Mercado Pago — R$ 5,00");
+            }
+            if(available.standalonePix)choices.add("Pix alternativo — R$ 5,00");
+            if(available.paypal&&DirectSupport.available(a)&&hub(a))choices.add("PayPal — R$ 5,00");
+            if(choices.isEmpty())choices.add("Pagamentos temporariamente indisponíveis");
         }
+        if(!PrivacyGate.showHouse(a)&&!active(a))choices.add("Compras: consulte a faixa etária nas configurações");
         choices.addAll(Arrays.asList("Verificar pagamento","Salvar código de recuperação","Restaurar compra"));
-        if(donation)choices.add("Doar — apoio voluntário pelo PayPal");
         String[] options=choices.toArray(new String[0]);
-        new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setItems(options,(d,n)->{
-            String opt=options[n];if(opt.startsWith("Desbloquear")||opt.startsWith("Pagar R$"))checkout(a,changed,false);
+        new AlertDialog.Builder(a).setTitle(active(a)?"Retro64 Studio • Premium ativo":"Retro64 Studio Premium • vitalício").setItems(options,(d,n)->{
+            String opt=options[n];if(opt.contains("Mercado Pago —"))checkout(a,changed,false);
             else if(opt.startsWith("PayPal —"))checkoutPaypal(a,changed);
-            else if(opt.startsWith("Doar —"))DirectSupport.donate(a);
-            else if(opt.equals("Pix alternativo"))checkout(a,changed,true);
+            else if(opt.startsWith("Pix alternativo"))checkout(a,changed,true);
+            else if(opt.startsWith("Pagamentos temporariamente"))notify(a,"Nenhuma cobrança foi iniciada. Consulte novamente mais tarde.");
+            else if(opt.startsWith("Compras:"))notify(a,"Menores devem solicitar orientação a um responsável. O modo gratuito continua disponível.");
             else if(opt.startsWith("Verificar")){if(code(a).isEmpty())notify(a,"Nenhuma compra iniciada. Use Restaurar compra se já pagou.");else {notify(a,"Verificando licença no servidor…");refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo — sem anúncios":"Licença ainda não confirmada.");});}}
             else if(opt.startsWith("Salvar")){
                 String key=code(a);if(key.isEmpty()){notify(a,"Inicie uma compra antes de salvar o código.");return;}

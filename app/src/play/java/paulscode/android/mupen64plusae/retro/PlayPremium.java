@@ -190,6 +190,7 @@ final class PlayPremium {
                             receipt(app).edit().clear().commit();
                         }
                         boolean after = active(app);
+                        if(before != after) PremiumClient.entitlementChanged(app);
                         if (before != after || manual) changed(activity, callback);
                         if (manual) notify(activity, after ? "Premium restaurado — sem anúncios."
                                 : pending ? "Pagamento pendente. Aguarde a confirmação."
@@ -319,6 +320,7 @@ final class PlayPremium {
                 ++queryEpoch;
                 if (grant(purchased)) {
                     acknowledge(purchased);
+                    PremiumClient.entitlementChanged(app);
                     changed(activity, callback);
                     notify(activity, "Premium ativo — sem anúncios.");
                 } else notify(activity, "Compra identificada, mas não foi possível salvar. Restaure a compra.");

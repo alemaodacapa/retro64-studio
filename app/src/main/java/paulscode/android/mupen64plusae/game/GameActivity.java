@@ -181,7 +181,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private void retro64GameAds(){
         android.widget.FrameLayout slot=findViewById(R.id.retro64GameBanner);if(slot==null)return;
         if(!retro64Foreground||isFinishing()||isDestroyed())return;
-        boolean eligible=paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);
+        boolean eligible=paulscode.android.mupen64plusae.retro.PrivacyGate.showHouse(this)&&paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);
         if(!eligible){if(retro64GameHouse!=null)retro64GameHouse.stop();retro64GameHouse=null;slot.setVisibility(View.GONE);return;}
         slot.setVisibility(View.VISIBLE);if(retro64GameHouse==null){retro64GameHouse=new paulscode.android.mupen64plusae.retro.HouseBanner(slot,this::retro64GameAds);retro64GameHouse.start();}
     }
@@ -977,7 +977,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     {
         super.onResume();retro64Foreground=true;retro64StableSince=0;retro64CheckpointAt=android.os.SystemClock.elapsedRealtime();
         retro64GameAds();
-        paulscode.android.mupen64plusae.retro.PremiumClient.refresh(this,this::retro64GameAds);
+        paulscode.android.mupen64plusae.retro.PremiumClient.watch(this,this::retro64GameAds);
         Log.i(TAG, "onResume");
         RetroAchievementsManager.setGameLoadListener(this);
 
@@ -1005,6 +1005,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onPause() {
         retro64Foreground=false;
+        paulscode.android.mupen64plusae.retro.PremiumClient.unwatch(this);
         if(retro64GameHouse!=null){retro64GameHouse.stop();retro64GameHouse=null;}
         if(retro64EditingControls)retro64FinishControlEdit(false,false);
         super.onPause();
@@ -1063,6 +1064,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onDestroy()
     {
+        paulscode.android.mupen64plusae.retro.PremiumClient.unwatch(this);
         retro64StopBluetooth();
         retro64CaptureClock.removeCallbacksAndMessages(null);if(retro64GameHouse!=null)retro64GameHouse.stop();
         Log.i( TAG, "onDestroy" );
