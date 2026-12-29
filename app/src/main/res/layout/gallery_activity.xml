@@ -64,7 +64,21 @@
                     <ImageButton android:id="@+id/retro64Remove" android:visibility="gone" android:layout_width="44dp" android:layout_height="42dp" android:src="@android:drawable/ic_menu_delete" android:contentDescription="Retirar jogo da coleção"/>
                 </LinearLayout>
                 <Button android:id="@+id/retro64Privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Opções de privacidade" android:visibility="gone"/>
-                <Button android:id="@+id/retro64LegalGames" android:layout_width="match_parent" android:layout_height="44dp" android:minHeight="0dp" android:text="↗ HubPlayer · Jogos autorizados" android:textAllCaps="false" android:textColor="#E7FFF5" android:backgroundTint="#087E68" android:visibility="gone"/>
+                <Button android:id="@+id/retro64LegalGames"
+                    android:layout_width="match_parent" android:layout_height="48dp"
+                    android:layout_marginTop="4dp" android:layout_marginBottom="4dp"
+                    android:minHeight="48dp" android:paddingStart="14dp" android:paddingEnd="14dp"
+                    android:paddingTop="4dp" android:paddingBottom="4dp"
+                    android:drawableStart="@drawable/retro64_download_link_icon" android:drawablePadding="8dp"
+                    android:gravity="center_vertical|center_horizontal"
+                    android:text="@string/retro64_download_authorized_games"
+                    android:contentDescription="@string/retro64_download_authorized_games_accessible"
+                    android:textAllCaps="false" android:textStyle="bold" android:textColor="#FFFFFF"
+                    android:maxLines="1" android:ellipsize="end"
+                    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+                    android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="1sp"
+                    android:background="@drawable/retro64_download_link_background" android:backgroundTint="@null"
+                    android:visibility="gone"/>
                 <Button android:id="@+id/retro64Donate" android:layout_width="match_parent" android:layout_height="38dp" android:minHeight="0dp" android:text="Doar pelo PayPal" android:textSize="12sp" android:textAllCaps="false" android:backgroundTint="#FFD140" android:textColor="#17202A" android:visibility="gone"/>
             </LinearLayout>
 

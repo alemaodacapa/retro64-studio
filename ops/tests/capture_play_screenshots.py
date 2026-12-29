@@ -1,10 +1,10 @@
-"""Capture actual UI of the v402 source on fresh, offline Android emulator."""
+"""Capture actual UI of the v403 source on fresh, offline Android emulator."""
 import hashlib, re, struct, subprocess, time, xml.etree.ElementTree as ET
 from pathlib import Path
 
 out=Path("dist-demo")
 out.mkdir(exist_ok=True)
-pkg="br.com.hubplayer.retro64studio.storecapturev402"
+pkg="br.com.hubplayer.retro64studio.storecapturev403"
 def adb(*args, timeout=40):
     return subprocess.check_output(["adb", *args],timeout=timeout)
 def ui():
@@ -61,8 +61,18 @@ try:
     tap(label="Continuar")
     locate(name="retro64Home")
     locate(name="retro64MiniStudio")
-    locate(name="retro64LegalGames")
+    button=locate(name="retro64LegalGames")
+    assert button.get("text")=="Baixe mais jogos por aqui", button.get("text")
+    assert "Jogos autorizados" in button.get("content-desc","")
     shot("01-library")
+    # Tap the real app button on a disconnected emulator. Inspect the intent
+    # without fetching any website or capturing personal data.
+    press(button)
+    state=adb("shell","dumpsys","activity","activities").decode(errors="replace")
+    matches=[l.strip() for l in state.splitlines() if "hubplayer.com.br" in l or "retro64-homebrew" in l]
+    (out/"CTA-navigation.txt").write_text("\n".join(matches) if matches else "External intent not visible in dumpsys; offline emulator may omit its URL. Exact URI verified from source and AAB DEX.")
+    if find(ui(),name="retro64Home") is None: back()
+    locate(name="retro64Home")
     tap(name="retro64NavGames")
     locate(name="retro64Home")
     shot("02-games")
@@ -92,7 +102,7 @@ try:
     hashes={hashlib.sha256(p.read_bytes()).hexdigest() for p in screenshots}
     assert (out/"04-privacy.png").exists(), "Privacy screen missing"
     assert len(hashes)==len(screenshots)>=4, "Expected at least four distinct actual screenshots"
-    print(len(screenshots),"genuine 1080x1920 screenshots captured from source version 3.0.402.",flush=True)
+    print(len(screenshots),"genuine 1080x1920 screenshots captured from source version 3.0.403.",flush=True)
 except Exception:
     try:
         shot("diagnostic-failure")

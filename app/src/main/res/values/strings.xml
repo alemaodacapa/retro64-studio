@@ -1043,4 +1043,6 @@
 
 
     <string name="retro64_disk_requires_cartridge">A standalone 64DD disk cannot run without a cartridge ROM. Import your legally obtained cartridge ROM and configure the disk in its game settings.</string>
+    <string name="retro64_download_authorized_games">Baixe mais jogos por aqui</string>
+    <string name="retro64_download_authorized_games_accessible">Baixe mais jogos por aqui. Jogos autorizados do HubPlayer, abre no navegador.</string>
 </resources>

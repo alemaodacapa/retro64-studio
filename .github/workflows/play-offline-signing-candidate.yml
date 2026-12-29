@@ -1,13 +1,13 @@
-name: Retro64 v402 secure Play offline-signing candidate
+name: Retro64 v403 secure Play offline-signing candidate
 on:
   push:
-    branches: [play-monetization-v402-aab-retry-20261229]
+    branches: [play-friendly-cta-v403-20261229]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   unsigned-candidate:
-    if: github.ref_name == 'play-monetization-v402-aab-retry-20261229'
+    if: github.ref_name == 'play-friendly-cta-v403-20261229'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -60,6 +60,7 @@ jobs:
           fails_with 'Offline Play candidate requires Play distribution, no preflight and no ads' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true -Pretro64TestAds=true
           (unset RETRO64_PLAY_BILLING_PUBLIC_KEY; fails_with 'Play release requires the app-specific public licensing key' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true)
           python3 ops/tests/check_premium_privacy.py
+          python3 ops/tests/check_friendly_cta.py
           python3 ops/tests/check_romless_launch.py
           mkdir -p /tmp/retro64-break-tests
           javac -d /tmp/retro64-break-tests app/src/main/java/paulscode/android/mupen64plusae/retro/AdBreakPolicy.java ops/tests/java/AdBreakPolicyTest.java
@@ -92,11 +93,11 @@ jobs:
           java -jar "$jar" dump config --bundle="$aab" > dist-play/BUNDLE-CONFIG.txt
           python3 ops/tests/check_offline_play_candidate.py "$aab" dist-play/MANIFEST.xml
           grep -F 'PAGE_ALIGNMENT_16K' dist-play/BUNDLE-CONFIG.txt
-          cp "$aab" dist-play/Retro64-Studio-v402-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab
+          cp "$aab" dist-play/Retro64-Studio-v403-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab
           (cd dist-play && sha256sum *.aab > SHA256SUMS.txt)
           printf '%s\n' 'Unsigned Play release candidate, not an installable APK. Must be signed offline with official dedicated upload key; do not upload before owner verifies signature, release declarations, tester criteria and QA. Real public Play receipt key compiled. No live/test ads; Firebase SDK absent in this initial candidate. No bundled ROMs. No publishing.' > dist-play/README.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: Retro64-v402-PLAY-OFFLINE-CANDIDATE-UNSIGNED
+          name: Retro64-v403-PLAY-OFFLINE-CANDIDATE-UNSIGNED
           path: dist-play/
           retention-days: 21

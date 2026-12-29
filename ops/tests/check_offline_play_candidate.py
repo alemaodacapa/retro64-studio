@@ -6,7 +6,7 @@ ANDROID="{http://schemas.android.com/apk/res/android}"
 aab,manifest_path=map(Path,sys.argv[1:])
 manifest=ET.parse(manifest_path).getroot()
 assert manifest.get("package")=="br.com.hubplayer.retro64studio"
-assert manifest.get(ANDROID+"versionCode")=="402"
+assert manifest.get(ANDROID+"versionCode")=="403"
 assert manifest.find("uses-sdk").get(ANDROID+"targetSdkVersion")=="36"
 permissions={x.get(ANDROID+"name"):x for x in manifest.findall("uses-permission")}
 assert "com.android.vending.BILLING" in permissions
