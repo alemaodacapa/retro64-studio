@@ -17,6 +17,8 @@ import java.security.SecureRandom;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.Arrays;
 
 /** Server-authoritative lifetime entitlement. No Mercado Pago or GitHub secrets in APK. */
 public final class PremiumClient {
@@ -32,12 +34,12 @@ public final class PremiumClient {
     public static boolean play(){return PlayPremium.available();}
     public static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
     private static String code(Context c){return prefs(c).getString("recovery","");}
-    private static String ensureCode(Context c){String old=code(c);if(!old.isEmpty())return old;byte[] b=new byte[32];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));String key=s.toString();prefs(c).edit().putString("recovery",key).commit();return key;}
+    private static synchronized String ensureCode(Context c){String old=code(c);if(!old.isEmpty())return old;byte[] b=new byte[32];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));String key=s.toString();prefs(c).edit().putString("recovery",key).commit();return key;}
     private static boolean hub(Context c){return api(c).startsWith("https://hubplayer.com.br/");}
     private static JSONObject request(Context context,String action,String key)throws Exception{return request(context,action,key,null);}
     private static JSONObject request(Context context,String action,String key,String email)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(api(context)+action).openConnection();
-        c.setConnectTimeout(8000);c.setReadTimeout(25000);c.setInstanceFollowRedirects(false);c.setRequestMethod("POST");c.setRequestProperty("Authorization","Bearer "+key);c.setRequestProperty("Accept","application/json");c.setDoOutput(true);byte[] body=email==null?new byte[0]:new JSONObject().put("email",email).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);c.setRequestProperty("Content-Type","application/json");c.setFixedLengthStreamingMode(body.length);
+        c.setConnectTimeout(8000);c.setReadTimeout("paypal_checkout".equals(action)||"status".equals(action)?75000:25000);c.setInstanceFollowRedirects(false);c.setRequestMethod("POST");c.setRequestProperty("Authorization","Bearer "+key);c.setRequestProperty("Accept","application/json");c.setDoOutput(true);byte[] body=email==null?new byte[0]:new JSONObject().put("email",email).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);c.setRequestProperty("Content-Type","application/json");c.setFixedLengthStreamingMode(body.length);
         try{try(java.io.OutputStream out=c.getOutputStream()){out.write(body);}int http=c.getResponseCode();
             if(http!=200){String error="";try(InputStream in=c.getErrorStream()){if(in!=null)error=readJson(in).optString("error","");}catch(Exception ignored){}
                 throw new CheckoutException(http,error);}
@@ -55,7 +57,7 @@ public final class PremiumClient {
         if(e instanceof CheckoutException){CheckoutException x=(CheckoutException)e;
             if(x.http==404)return "API de pagamento não localizada. Atualize o app ou fale com o suporte.";
             if("license_storage_unavailable".equals(x.reason))return "A loja Premium está sendo preparada. Nenhuma cobrança foi realizada.";
-            if("payment_disabled".equals(x.reason)||"checkout_not_configured".equals(x.reason)||"migration_required".equals(x.reason))return "Checkout desativado no HubPlayer. Tente novamente mais tarde.";
+            if("payment_disabled".equals(x.reason)||"checkout_not_configured".equals(x.reason)||"paypal_not_configured".equals(x.reason)||"migration_required".equals(x.reason))return "Checkout desativado no HubPlayer. Tente novamente mais tarde.";
             if("legacy_payment_pending".equals(x.reason)||x.http==409)return "Já existe uma tentativa pendente. Verifique o pagamento antes de tentar novamente.";
             if("email_required".equals(x.reason))return "Informe um e-mail válido.";
             if(x.http==429)return "Muitas tentativas. Aguarde um minuto.";
@@ -119,15 +121,71 @@ public final class PremiumClient {
             }else notify(a,"Nenhuma licença ativa para este código.");});}catch(Exception e){a.runOnUiThread(()->{if(alive(a))notify(a,"Não foi possível verificar a licença.");});}},"Retro64-restore").start();
         }).show();
     }
+    private static JSONObject directHealth(Context context)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(api(context)+"health").openConnection();
+        c.setConnectTimeout(4000);c.setReadTimeout(6000);c.setInstanceFollowRedirects(false);
+        c.setRequestMethod("GET");c.setRequestProperty("Accept","application/json");
+        try{if(c.getResponseCode()!=200)throw new IllegalStateException("health unavailable");
+            try(InputStream in=c.getInputStream()){return readJson(in);}
+        }finally{c.disconnect();}
+    }
+    private static void checkoutPaypal(Activity a,Runnable changed){
+        if(play()||!DirectSupport.available(a)||!hub(a))return;
+        if(active(a)){notify(a,"Premium já está ativo.");return;}
+        new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00")
+            .setMessage("Pagamento único pelo PayPal. Remove os anúncios do app após confirmação do pagamento. Salve seu código de recuperação depois de iniciar a compra. Não há assinatura.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Pagar com PayPal",(d,w)->{
+                if(active(a)){notify(a,"Premium já está ativo.");return;}
+                String key=ensureCode(a);notify(a,"Preparando checkout seguro…");
+                new Thread(()->{try{
+                    JSONObject result=request(a,"paypal_checkout",key);
+                    a.runOnUiThread(()->{if(!alive(a)||!key.equals(code(a)))return;
+                        boolean old=active(a);verified(a,key,result);
+                        if(old!=active(a))changed.run();
+                        if(active(a)){notify(a,"Premium já está ativo.");return;}
+                        String url=result.optString("checkout_url","");
+                        if(!result.optBoolean("live_mode")||result.optInt("price_cents")!=500
+                            ||!"paypal".equals(result.optString("provider"))||!DirectSupport.trustedCheckout(url)){
+                            notify(a,"Checkout PayPal indisponível.");return;
+                        }
+                        try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));notify(a,"Após pagar, volte ao app e selecione Verificar pagamento.");}
+                        catch(Exception e){notify(a,"Navegador indisponível.");}
+                    });
+                }catch(Exception e){a.runOnUiThread(()->{if(alive(a))notify(a,failureMessage(e));});}},"Retro64-paypal").start();
+            }).show();
+    }
     public static void show(Activity a,Runnable changed){
         if(play()){PlayPremium.show(a,changed);return;}
         if(!direct(a)){
             new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setMessage("Compras ainda não disponíveis nesta versão.").setPositiveButton("Fechar",null).show();
             return;
         }
-        String[] options=direct(a)?(hub(a)?new String[]{"Pagar R$ 5,00 — Pix ou cartão","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}:new String[]{"Desbloquear por R$ 5,00","Pix alternativo","Verificar pagamento","Salvar código de recuperação","Restaurar compra"}):new String[]{"Verificar licença","Salvar código de recuperação","Restaurar compra"};
+        if(hub(a)&&DirectSupport.available(a)){
+            notify(a,"Consultando opções de pagamento…");
+            new Thread(()->{
+                boolean paypal=false,donate=false;
+                try{JSONObject h=directHealth(a);paypal=h.optBoolean("ok")&&h.optBoolean("paypal_available")&&h.optBoolean("live_mode")&&h.optInt("price_cents")==500;donate=h.optBoolean("donation_available");}catch(Exception ignored){}
+                final boolean pp=paypal,don=donate;
+                a.runOnUiThread(()->{if(alive(a))showDirectMenu(a,changed,pp,don);});
+            },"Retro64-payment-options").start();
+            return;
+        }
+        showDirectMenu(a,changed,false,false);
+    }
+    private static void showDirectMenu(Activity a,Runnable changed,boolean paypal,boolean donation){
+        if(play()||!direct(a))return;
+        ArrayList<String> choices=new ArrayList<>();
+        if(!active(a)){
+            if(hub(a)){choices.add("Pagar R$ 5,00 — Pix ou cartão");if(paypal)choices.add("PayPal — remover anúncios por R$ 5,00");}
+            else choices.addAll(Arrays.asList("Desbloquear por R$ 5,00","Pix alternativo"));
+        }
+        choices.addAll(Arrays.asList("Verificar pagamento","Salvar código de recuperação","Restaurar compra"));
+        if(donation)choices.add("Doar — apoio voluntário pelo PayPal");
+        String[] options=choices.toArray(new String[0]);
         new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setItems(options,(d,n)->{
             String opt=options[n];if(opt.startsWith("Desbloquear")||opt.startsWith("Pagar R$"))checkout(a,changed,false);
+            else if(opt.startsWith("PayPal —"))checkoutPaypal(a,changed);
+            else if(opt.startsWith("Doar —"))DirectSupport.donate(a);
             else if(opt.equals("Pix alternativo"))checkout(a,changed,true);
             else if(opt.startsWith("Verificar")){if(code(a).isEmpty())notify(a,"Nenhuma compra iniciada. Use Restaurar compra se já pagou.");else {notify(a,"Verificando licença no servidor…");refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo — sem anúncios":"Licença ainda não confirmada.");});}}
             else if(opt.startsWith("Salvar")){
