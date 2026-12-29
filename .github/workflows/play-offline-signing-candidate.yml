@@ -1,0 +1,92 @@
+name: Retro64 Play offline-signing candidate
+on:
+  push:
+    branches: [play-offline-signing-candidate-20261229]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unsigned-candidate:
+    if: github.ref_name == 'play-offline-signing-candidate-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Public Play Licensing RSA verification key, never a private upload/signing key.
+      RETRO64_PLAY_BILLING_PUBLIC_KEY: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwBfH8NBrVU5+xu/lqcAFehHtWVD7x2qh2dAPAKSUmR/MW8djV3Ui01BCWP9vAEDq4pTbwazWt/od+Zl2AXYvdC9QjWvLl8OK4gBWR8t5mNsYHlSzvcHI0RBe3AoYilJbcx7tep5WzyyMyfUkh0JbyBzAWq6gOaw+OA3JlQgZu/BGf07HMdvqiETPrR22FLW79mAS6pATVyDOm44p9XcCwQ6v+6ADiloSq3laObh1GtJIISfJ0dTxEuzbCI5huAV9ill76EoQACYvN10BkpWVyBbROx1svlGQO8y2PdXcD3bx0TzmNzmy1x4Tknk1CUdn7Y01F3KVBjLB1g4AqOpghQIDAQAB'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Restrict to ARM64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if not f or not Path(f).is_file(): continue
+              p=Path(f); s=p.read_text()
+              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "arm64-v8a"',s)
+              if s!=t:p.write_text(t)
+          PY
+      - name: Assert normal release and offline-candidate safety guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          test ! -f app/google-services.json
+          unset RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          fails_with() {
+              local msg="$1"; shift
+              if ./gradlew :app:help "$@" > /tmp/guard.log 2>&1; then
+                  echo "Unsafe configuration unexpectedly passed"; exit 1
+              fi
+              grep -F "$msg" /tmp/guard.log
+          }
+          fails_with 'Play release requires the four upload signing environment variables' -Pretro64PlayDistribution=true
+          fails_with 'Offline Play candidate requires Play distribution, no preflight and no ads' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true -Pretro64ProductionAdsEnabled=true
+          fails_with 'Offline Play candidate requires Play distribution, no preflight and no ads' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true -Pretro64TestAds=true
+          (unset RETRO64_PLAY_BILLING_PUBLIC_KEY; fails_with 'Play release requires the app-specific public licensing key' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true)
+          python3 ops/tests/check_premium_privacy.py
+          python3 ops/tests/check_romless_launch.py
+          if git grep -n -E 'm64p_test_rom\.v64|mupen64plus_test_rom_v64' -- '*.java' '*.kt' '*.[ch]' '*.cpp'; then exit 1; fi
+      - name: Build unsigned release AAB with genuine Play licensing key
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          ./gradlew :app:bundleRelease -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true -Pretro64PremiumHost=hubplayer.com.br --stacktrace
+      - name: Verify actual unsigned bundle, compiled key and 16K support
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-play
+          aab=$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' -print -quit)
+          test -n "$aab"
+          python3 ops/tests/check_play_preflight.py app/build/intermediates "$aab"
+          jar=$(mktemp --suffix=.jar)
+          trap 'rm -f "$jar"' EXIT
+          curl --fail --location --silent --show-error --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$jar"
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $jar" | sha256sum -c
+          java -jar "$jar" validate --bundle="$aab" | tee dist-play/BUNDLE-VALIDATE.txt
+          java -jar "$jar" dump manifest --bundle="$aab" --module=base > dist-play/MANIFEST.xml
+          java -jar "$jar" dump config --bundle="$aab" > dist-play/BUNDLE-CONFIG.txt
+          python3 ops/tests/check_offline_play_candidate.py "$aab" dist-play/MANIFEST.xml
+          grep -F 'PAGE_ALIGNMENT_16K' dist-play/BUNDLE-CONFIG.txt
+          cp "$aab" dist-play/Retro64-Studio-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab
+          (cd dist-play && sha256sum *.aab > SHA256SUMS.txt)
+          printf '%s\n' 'Unsigned Play release candidate, not an installable APK. Must be signed offline with official dedicated upload key; do not upload before owner verifies signature, release declarations, tester criteria and QA. Real public Play receipt key compiled. No live/test ads; Firebase SDK absent in this initial candidate. No bundled ROMs. No publishing.' > dist-play/README.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Retro64-PLAY-OFFLINE-CANDIDATE-UNSIGNED
+          path: dist-play/
+          retention-days: 21

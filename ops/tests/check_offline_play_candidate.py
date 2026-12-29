@@ -1,0 +1,59 @@
+"""Examine the actual unsigned AAB independently of Gradle configuration."""
+import os, re, struct, sys, zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+ANDROID="{http://schemas.android.com/apk/res/android}"
+aab,manifest_path=map(Path,sys.argv[1:])
+manifest=ET.parse(manifest_path).getroot()
+assert manifest.get("package")=="br.com.hubplayer.retro64studio"
+assert manifest.get(ANDROID+"versionCode")=="400"
+assert manifest.find("uses-sdk").get(ANDROID+"targetSdkVersion")=="36"
+permissions={x.get(ANDROID+"name"):x for x in manifest.findall("uses-permission")}
+assert "com.android.vending.BILLING" in permissions
+assert "android.permission.MANAGE_EXTERNAL_STORAGE" not in permissions
+for perm in ("android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE"):
+    if perm in permissions: assert int(permissions[perm].get(ANDROID+"maxSdkVersion","999"))<=29
+app=manifest.find("application")
+assert app.get(ANDROID+"debuggable","false")=="false"
+assert app.get(ANDROID+"requestLegacyExternalStorage")=="false"
+metadata={x.get(ANDROID+"name"):x.get(ANDROID+"value") for x in app.findall("meta-data")}
+assert metadata["retro64_direct_checkout"]=="false"
+assert metadata["com.google.android.play.billingclient.version"]=="8.3.0"
+assert metadata["com.google.android.gms.ads.APPLICATION_ID"]=="ca-app-pub-2515537651988762~1115377633"
+assert metadata["firebase_analytics_collection_enabled"]=="false"
+assert metadata["com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"]=="true"
+assert not any("FirebaseInitProvider" in p.get(ANDROID+"name","") for p in app.findall("provider"))
+# Check the generated compiler constants, not merely command-line properties.
+configs=[p for p in Path("app/build/generated").rglob("BuildConfig.java") if "RETRO64_PLAY_DISTRIBUTION" in p.read_text()]
+assert configs, "Missing generated BuildConfig"
+for p in configs:
+    source=p.read_text()
+    for name,value in (("RETRO64_PLAY_DISTRIBUTION","true"),("RETRO64_PRODUCTION_ADS_ENABLED","false"),("RETRO64_TEST_ADS","false")):
+        assert re.search(r"\b"+name+r"\s*=\s*"+value+r"\s*;", source), name
+    assert os.environ["RETRO64_PLAY_BILLING_PUBLIC_KEY"] in source
+with zipfile.ZipFile(aab) as z:
+    assert z.testzip() is None
+    names=z.namelist()
+    assert not any(re.match(r"(?i)^META-INF/[^/]+\.(RSA|DSA|EC|SF)$", n) for n in names)
+    assert not any(n.lower().endswith((".z64",".n64",".v64")) for n in names)
+    for required in ("Glide64mk2.ini","RiceVideoLinux.ini","font.ttf","gln64.conf","gln64rom.conf","mupen64plus.ini","mupencheat.default"):
+        assert "base/assets/mupen64plus_data/"+required in names
+    dex=[z.read(n) for n in names if re.match(r"base/dex/classes\d*\.dex$", n)]
+    assert dex
+    assert any(os.environ["RETRO64_PLAY_BILLING_PUBLIC_KEY"].encode() in x for x in dex), "Missing actual key in DEX"
+    assert any(b"retro64_premium_lifetime" in x for x in dex), "Missing one-time product in DEX"
+    libs=[n for n in names if n.startswith("base/lib/") and n.endswith(".so")]
+    assert {n.split("/")[2] for n in libs}=={"arm64-v8a"}
+    for lib in libs:
+        elf=z.read(lib)
+        assert elf[:6]==b"\x7fELF\x02\x01", lib
+        offset=struct.unpack_from("<Q",elf,32)[0]
+        size,count=struct.unpack_from("<HH",elf,54)
+        loads=0
+        for i in range(count):
+            kind,_,start,virtual,_,_,_,align=struct.unpack_from("<IIQQQQQQ",elf,offset+i*size)
+            if kind==1:
+                loads+=1
+                assert align>=16384 and (virtual-start)%16384==0, (lib,align)
+        assert loads, lib
+print("Actual unsigned ARM64 AAB, official package, Billing 8.3, licensing key, no ads enabled, no ROMs, ELF 16K verified.")
