@@ -68,6 +68,15 @@
         android:hasFragileUserData="true"
         tools:ignore="UnusedAttribute"
         android:fullBackupContent="@xml/backup_descriptor">
+        <!-- Firebase Analytics is off until the user expressly opts in. Advertising
+             identifiers, ad personalization and automatic screen reporting are disabled. -->
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_analytics_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false" />
         <meta-data android:name="retro64_direct_checkout" android:value="${retro64DirectCheckout}" />
         <meta-data android:name="retro64_premium_host" android:value="${retro64PremiumHost}" />
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${retro64AdMobApplicationId}" />
