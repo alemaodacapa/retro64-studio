@@ -23,3 +23,9 @@ The AdMob account and app are under Google review. No production traffic until a
 - Verify UMP privacy messaging and consent, no live ad clicks/traffic during QA, ad labeling and close lifecycle, layout in small portrait/landscape screens, and Data Safety/Privacy disclosures before launch.
 
 Official documentation: https://developer.android.com/google/play/billing/integrate , https://support.google.com/googleplay/android-developer/answer/9858738 , https://developers.google.com/admob/android/native/advanced , https://developers.google.com/admob/android/test-ads .
+
+## PayPal — candidato a APK direto do HubPlayer
+
+O menu Premium consulta a disponibilidade no servidor HubPlayer. Se habilitado após validação, inclui PayPal por R$ 5,00 BRL (pagamento único) com o mesmo código de recuperação, sem substituir Pix ou cartão. A compra só se torna Premium após confirmação da API; abrir o checkout, a página de retorno ou uma contribuição não concede licença. O menu oferece "Verificar pagamento" e "Restaurar compra". O link de contribuição voluntária depende da verificação de elegibilidade e configuração no PayPal pelo titular, pode aparecer mesmo para usuários Premium e não dá acesso a recursos pagos. A edição Google Play continua usando Play Billing; as URLs externas ficam somente no source set direct.
+
+Antes de gerar APK para distribuição: compilar e testar ambos os source sets sem anúncios reais; verificar as telas de compra e recuperação, resposta indisponível, licença ativa, Pixel/consentimento, cancelamento, reembolso e restauração; testar falhas e idempotência em ambiente isolado, nunca com pagamentos fictícios em produção. Nenhuma credencial no app. Não publicar sem QA e confirmação do titular.

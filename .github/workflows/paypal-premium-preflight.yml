@@ -1,0 +1,52 @@
+name: PayPal Premium distribution preflight
+on:
+  pull_request:
+    paths:
+      - 'app/src/**'
+      - '.github/workflows/paypal-premium-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [direct, play]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native toolchain
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify distribution boundaries and compile without secrets or live ads
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path('app/src')
+          rel=Path('java/paulscode/android/mupen64plusae/retro')
+          play=(src/'play'/rel/'DirectSupport.java').read_text()
+          direct=(src/'direct'/rel/'DirectSupport.java').read_text()
+          main=(src/'main'/rel/'PremiumClient.java').read_text()
+          assert 'paypal.com' not in play and 'hosted_button_id' not in play
+          assert 'hosted_button_id=QGXLUQ9XUJAFA' in direct
+          assert 'if(play()){PlayPremium.show(a,changed);return;}' in main
+          assert 'DirectSupport.trustedCheckout(url)' in main
+          assert 'if(play()||!DirectSupport.available(a)||!hub(a))return;' in main
+          PY
+          chmod +x gradlew
+          if [ "${{ matrix.distribution }}" = "play" ]; then
+            ./gradlew :app:compileDebugJavaWithJavac -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true --stacktrace
+          else
+            ./gradlew :app:compileDebugJavaWithJavac --stacktrace
+          fi
