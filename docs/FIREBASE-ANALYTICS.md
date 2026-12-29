@@ -4,13 +4,11 @@ Correct Firebase project: `hubplayer`; registered Android package `br.com.hubpla
 
 ## Build
 
-The Android client configuration belongs at `app/google-services.json` and is deliberately ignored by git (never use a Firebase Admin SDK service-account credential). For GitHub Actions, the owner may set `RETRO64_FIREBASE_ANDROID_JSON` using the original Android client config; e.g. from a trusted authenticated terminal:
+The Android client configuration belongs at `app/google-services.json` and is deliberately ignored by git (never use a Firebase Admin SDK service-account credential). It must remain in owner-controlled private build storage, not in this public repository or logs.
 
-```
-gh secret set RETRO64_FIREBASE_ANDROID_JSON --repo alemaodacapa/retro64-studio < google-services.json
-```
+The public workflow runs an unsigned preflight using a synthetic client config when no private configuration is supplied; it does not launch the application, send Analytics events, or publish artifacts. A separate owner-controlled private preflight on 2026-12-29 successfully compiled the ARM64 unsigned AAB at the source commit `cf3bdb074b6de7ed33f3a546888edfd5de3d4bdd` using the official matching Android client configuration. The generated app ID, package, consent defaults and unsigned bundle passed validation. This is a build check, not proof of device installation, production releases or received events.
 
-The isolated workflow runs an unsigned offline preflight with a *synthetic* config when the secret is absent. It validates the real client config if supplied without printing it. It neither launches the application nor sends Analytics events, and does not publish build artifacts. Release CI should materialize the same secret to app/google-services.json, verify the project and package, add `-Pretro64FirebaseAnalytics=true` alongside the existing Play signing flags, and clean up the config. Use only release (unsuffixed package); debug/QA builds have no SDK.
+For the actual release, use the private workflow to fetch the reviewed source at its exact approved commit, materialize the verified client config to app/google-services.json, include `-Pretro64FirebaseAnalytics=true` alongside the existing Play signing flags, and clean up the temporary config. Use only release (unsuffixed package); debug/QA builds have no SDK. Confirm privacy policy, SDK disclosure, signing and device consent behavior before release. No additional manual secret-entry step is currently required for preflight.
 
 The gear menu offers **Privacidade e medição** on the configured build. Analytics starts disabled, can be enabled only by a deliberate user choice, and can be revoked. The SDK's advertising identifiers, advertising consent and automatic screen reporting are disabled; no custom ROM/file/user/purchase fields are sent. The SDK's built-in events/device information still require review in the privacy policy and Play Data Safety before release. The app remains usable without measurement.
 
