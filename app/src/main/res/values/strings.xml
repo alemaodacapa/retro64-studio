@@ -1042,4 +1042,5 @@
     <string name="actionSearchRoms">Search ROMs</string>
 
 
+    <string name="retro64_disk_requires_cartridge">A standalone 64DD disk cannot run without a cartridge ROM. Import your legally obtained cartridge ROM and configure the disk in its game settings.</string>
 </resources>

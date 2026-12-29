@@ -235,7 +235,8 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
             String message = null;
             try {
                 FragmentActivity activity = requireActivity();
-                message = activity.getString( R.string.toast_nativeMainFailure07 );
+                message = activity.getString(errorCode == CoreService.ERROR_DISK_ONLY_WITHOUT_CARTRIDGE
+                        ? R.string.retro64_disk_requires_cartridge : R.string.toast_nativeMainFailure07);
                 String finalMessage = message;
                 activity.runOnUiThread(() -> Notifier.showToast( activity, finalMessage));
             } catch (java.lang.IllegalStateException e) {

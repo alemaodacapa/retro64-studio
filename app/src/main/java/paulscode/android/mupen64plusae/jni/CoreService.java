@@ -57,7 +57,6 @@ import paulscode.android.mupen64plusae.R;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.InetAddress;
 import java.util.ArrayList;
 
@@ -77,6 +76,8 @@ import paulscode.android.mupen64plusae.util.RomHeader;
 
 @SuppressWarnings({"unused", "RedundantSuppression"})
 public class CoreService extends Service implements CoreInterface.OnFpsChangedListener, RaphnetControllerHandler.DeviceReadyListener {
+
+    static final int ERROR_DISK_ONLY_WITHOUT_CARTRIDGE = 2;
 
     interface CoreServiceListener
     {
@@ -583,7 +584,6 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             mCoreInterface.setGbRamPath(getApplicationContext(), gbRamPaths);
 
             boolean isNdd = false;
-            boolean isRom = false;
             // First check to see if it's a disk or a ROM
             if (TextUtils.isEmpty(mZipPath)) {
                 RomHeader header = new RomHeader(getApplicationContext(), Uri.parse(mRomPath));
@@ -604,6 +604,27 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                 }
             }
 
+            // This distribution contains no test or retail ROM. A bare 64DD disk
+            // cannot start the core without a cartridge image. Cartridge-based
+            // launches with a user-selected expansion disk are still supported.
+            if (isNdd) {
+                Log.w(TAG, "Disk-only launch rejected: cartridge image required");
+                FileUtil.deleteFolder(new File(workingDir));
+                if (mLoadingDataListener != null) mLoadingDataListener.loadingFinished();
+                if (mListener != null && !mIsShuttingDown) {
+                    mListener.onFailure(ERROR_DISK_ONLY_WITHOUT_CARTRIDGE);
+                    try {
+                        Thread.sleep(2000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                    if (mListener != null) mListener.onFinish();
+                    mListener = null;
+                }
+                exitGracefully();
+                return;
+            }
+
             if(!NativeConfigFiles.syncConfigFiles( getApplicationContext(), mGamePrefs, mGlobalPrefs, mAppData,
                     mVideoRenderWidth, mVideoRenderHeight, mUsingNetplay, mCoreInterface.getAeBridgeLibrary())) {
                 //Stop the service
@@ -611,21 +632,8 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                 return;
             }
 
-            if (isNdd) {
-                mCoreInterface.setDdRomPath(getApplicationContext(), mGlobalPrefs.japanIplPath);
-                if (TextUtils.isEmpty(mZipPath)) {
-                    DocumentFile file = FileUtil.getDocumentFileSingle(getApplicationContext(), Uri.parse(mRomPath));
-                    if (file != null) {
-                        mCoreInterface.setDdDiskPath(getApplicationContext(), file.getName(), mRomPath);
-                    }
-                } else {
-                    mCoreInterface.setDdDiskPath(getApplicationContext(), mRomPath, mZipPath);
-                }
-            }
-            else {
-                mCoreInterface.setDdRomPath(getApplicationContext(), mGamePrefs.idlPath64Dd);
-                mCoreInterface.setDdDiskPath(getApplicationContext(), mRomHeaderName, mGamePrefs.diskPath64Dd);
-            }
+            mCoreInterface.setDdRomPath(getApplicationContext(), mGamePrefs.idlPath64Dd);
+            mCoreInterface.setDdDiskPath(getApplicationContext(), mRomHeaderName, mGamePrefs.diskPath64Dd);
 
             boolean loadingSuccess;
 
@@ -641,24 +649,12 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                         mGlobalPrefs.retroAchievementsToken);
             }
 
-            // Disk only games still require a ROM image, so use a dummy test ROM
+            // Use only the cartridge image selected by the user.
             if (loadingSuccess) {
-                if (isNdd) {
-                    loadingSuccess = !TextUtils.isEmpty(mGlobalPrefs.japanIplPath);
-
-                    InputStream inputStream;
-                    try {
-                        inputStream = getApplicationContext().getAssets().open(mAppData.mupen64plus_test_rom_v64);
-                        loadingSuccess = loadingSuccess && mCoreInterface.openRom(getApplicationContext(), inputStream);
-                    } catch (IOException e) {
-                        loadingSuccess = false;
-                    }
+                if (TextUtils.isEmpty(mZipPath)) {
+                    loadingSuccess = mCoreInterface.openRom(getApplicationContext(), mRomPath);
                 } else {
-                    if (TextUtils.isEmpty(mZipPath)) {
-                        loadingSuccess = mCoreInterface.openRom(getApplicationContext(), mRomPath);
-                    } else {
-                        loadingSuccess = mCoreInterface.openZip(getApplicationContext(), mZipPath, mRomPath);
-                    }
+                    loadingSuccess = mCoreInterface.openZip(getApplicationContext(), mZipPath, mRomPath);
                 }
             }
 

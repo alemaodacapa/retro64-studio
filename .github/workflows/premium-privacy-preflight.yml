@@ -23,6 +23,7 @@ jobs:
           java -cp /tmp/retro64-policy paulscode.android.mupen64plusae.retro.AdPolicyTest
           java -cp /tmp/retro64-policy paulscode.android.mupen64plusae.retro.PremiumPrivacyPolicyTest
           python3 ops/tests/check_premium_privacy.py
+          python3 ops/tests/check_romless_launch.py
   compile:
     strategy:
       fail-fast: false
