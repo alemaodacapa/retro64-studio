@@ -1,0 +1,106 @@
+name: Capture actual Retro64 v400 Play screenshots
+on:
+  push:
+    branches: [play-real-screenshots-v400-20261229]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check runner acceleration
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build isolated x86_64 Play-compatible debug preview; no live ads or payment
+        run: |
+          chmod +x gradlew
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if f and Path(f).is_file():
+                  p=Path(f)
+                  s=p.read_text()
+                  t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "x86_64"',s)
+                  if s!=t: p.write_text(t)
+          PY
+          unset RETRO64_PLAY_BILLING_PUBLIC_KEY RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          test ! -f app/google-services.json
+          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PreviewSuffix=.storecapture --stacktrace
+          mkdir -p dist-demo
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" /tmp/retro64-demo.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging /tmp/retro64-demo.apk > dist-demo/APK-INFO.txt
+          grep -F "name='br.com.hubplayer.retro64studio.storecapture'" dist-demo/APK-INFO.txt
+          grep -F "native-code: 'x86_64'" dist-demo/APK-INFO.txt
+          ! grep -F "android.permission.MANAGE_EXTERNAL_STORAGE" dist-demo/APK-INFO.txt
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('/tmp/retro64-demo.apk') as z:
+              assert not any(n.lower().endswith(('.n64','.z64','.v64')) for n in z.namelist())
+          PY
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify /tmp/retro64-demo.apk
+      - name: Boot fresh disposable virtual phone
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd -n retro64_demo -k "system-images;android-34;google_apis;x86_64" --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd retro64_demo -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -noaudio -camera-back none -camera-front none -cores 2 -memory 3072 > /tmp/retro64-emulator.log 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 0
+          adb install /tmp/retro64-demo.apk
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell cmd connectivity airplane-mode enable
+          adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx '1'
+          adb shell pm grant br.com.hubplayer.retro64studio.storecapture android.permission.POST_NOTIFICATIONS
+          adb shell am start -W -n br.com.hubplayer.retro64studio.storecapture/paulscode.android.mupen64plusae.SplashActivity
+      - name: Navigate through on-device UI and capture unmodified Play screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ops/tests/capture_play_screenshots.py
+      - name: Preserve diagnostic output if available
+        if: always()
+        run: |
+          mkdir -p dist-demo
+          if test -f /tmp/retro64-emulator.log; then cp /tmp/retro64-emulator.log dist-demo/emulator-log.txt; fi
+          adb logcat -b crash -d > dist-demo/crash-log.txt || true
+          adb emu kill || true
+          (cd dist-demo && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 -r sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: Retro64-v400-actual-Play-screenshots
+          path: dist-demo/
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: Retro64-v400-screenshot-diagnostics-NOT-FOR-STORE
+          path: dist-demo/
+          retention-days: 7
