@@ -1,0 +1,74 @@
+name: Retro64 Studio isolated Play device preview
+on:
+  push:
+    branches: [play-device-preview-20261229]
+    paths: ['.github/workflows/play-device-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Restrict ABI for phone preview
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if not f or not Path(f).is_file(): continue
+              p=Path(f)
+              s=p.read_text()
+              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "arm64-v8a"',s)
+              if s!=t: p.write_text(t)
+          PY
+      - name: Verify purchase guards and assemble isolated debug preview
+        run: |
+          set -euo pipefail
+          unset RETRO64_PLAY_BILLING_PUBLIC_KEY
+          grep -F 'if (PUBLIC_KEY.isEmpty())' app/src/play/java/paulscode/android/mupen64plusae/retro/PlayPremium.java
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64TestAds=true -Pretro64PreviewSuffix=.playdevicepreview --stacktrace
+      - name: Verify APK before delivery
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          final=dist/Retro64-Studio-Play-Device-Preview-ARM64.apk
+          cp "$apk" "$final"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$final" > dist/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$final"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$final" > dist/APK-INFO.txt
+          grep -F "name='br.com.hubplayer.retro64studio.playdevicepreview'" dist/APK-INFO.txt
+          grep -F "application-debuggable" dist/APK-INFO.txt
+          grep -F "native-code: 'arm64-v8a'" dist/APK-INFO.txt
+          if grep -F 'android.permission.MANAGE_EXTERNAL_STORAGE' dist/APK-INFO.txt; then exit 1; fi
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(next(Path('dist').glob('*.apk'))) as z:
+              assert z.testzip() is None
+              assert {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')} == {'arm64-v8a'}
+          PY
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Retro64-Play-Device-Preview-ARM64
+          path: dist/
+          retention-days: 21
