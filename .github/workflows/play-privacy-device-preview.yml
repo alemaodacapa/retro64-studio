@@ -45,7 +45,7 @@ jobs:
           grep -F 'if (PUBLIC_KEY.isEmpty())' app/src/play/java/paulscode/android/mupen64plusae/retro/PlayPremium.java
           python3 ops/tests/check_premium_privacy.py
           # Source fixture must never be a startup or gameplay dependency.
-          if git grep -n -F 'm64p_test_rom.v64' -- app/src/main/java app/src/play/java app/src/direct/java '*.[ch]' '*.cpp'; then
+          if git grep -n -E 'm64p_test_rom\.v64|mupen64plus_test_rom_v64' -- app/src/main/java app/src/play/java app/src/direct/java '*.kt' '*.[ch]' '*.cpp'; then
             echo 'Test ROM must not be a packaged runtime dependency'; exit 1
           fi
           chmod +x gradlew
