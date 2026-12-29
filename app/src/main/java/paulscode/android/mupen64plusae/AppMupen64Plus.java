@@ -28,6 +28,9 @@ public class AppMupen64Plus extends Application
     public void onCreate()
     {
         super.onCreate();
+        // Drop only the obsolete untrusted host override, never games, saves or receipts.
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).edit()
+            .remove("retroAchievementsHostOverride").apply();
         // Reset the Play age gate on main process start. The separate emulation process consumes only the local gate.
         String name=null;
         if(android.os.Build.VERSION.SDK_INT>=28)name=Application.getProcessName();

@@ -619,8 +619,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         mRomGoodName = extras.getString( ActivityHelper.Keys.ROM_GOOD_NAME );
         mRomDisplayName = extras.getString( ActivityHelper.Keys.ROM_DISPLAY_NAME );
         mDoRestart = extras.getBoolean( ActivityHelper.Keys.DO_RESTART, false );
-        mIsNetplayEnabled = extras.getBoolean( ActivityHelper.Keys.NETPLAY_ENABLED, false );
-        mIsNetplayServer = extras.getBoolean( ActivityHelper.Keys.NETPLAY_SERVER, false );
+        mIsNetplayEnabled = !paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION && extras.getBoolean( ActivityHelper.Keys.NETPLAY_ENABLED, false );
+        mIsNetplayServer = !paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION && extras.getBoolean( ActivityHelper.Keys.NETPLAY_SERVER, false );
 
         if( TextUtils.isEmpty( mRomPath ) || TextUtils.isEmpty( mRomMd5 ) )
             finish();
@@ -737,6 +737,10 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
 
         // Handle events from the side bar
         mGameSidebar.setActionHandler(this, R.menu.game_drawer);
+        if (paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION) {
+            mGameSidebar.getMenu().removeItem(R.id.menuItem_achievements);
+            mGameSidebar.reload();
+        }
 
         mDisplayResolutionData = new DisplayResolutionData(mGlobalPrefs, this, mDrawerLayout, mGamePrefs.displayScaling);
 
@@ -1694,14 +1698,18 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     }
 
     private void loadBitmapAsync(String url, java.util.function.Consumer<Bitmap> callback) {
+        if (paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION || !paulscode.android.mupen64plusae.retro.LegacyNetworkPolicy.raBadgeUrl(url)) return;
         new Thread(() -> {
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(5000);
                 conn.setReadTimeout(5000);
                 conn.setRequestProperty("User-Agent", "mupen64plus-ae/3.0 (Android)");
-                conn.connect();
-                Bitmap bmp = BitmapFactory.decodeStream(conn.getInputStream());
+                if (conn.getResponseCode()!=200) return;
+                Bitmap bmp;
+                try (java.io.InputStream stream=conn.getInputStream()) { bmp=BitmapFactory.decodeStream(stream); }
+                finally { conn.disconnect(); }
                 runOnUiThread(() -> callback.accept(bmp));
             } catch (Exception e) {
                 Log.w(TAG, "RA badge load failed: " + e.getMessage());

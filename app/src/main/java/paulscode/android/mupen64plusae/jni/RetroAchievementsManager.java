@@ -119,6 +119,7 @@ public class RetroAchievementsManager {
     // Called from CoreInterface when credentials are available
     public static void init(AeBridgeLibrary bridge, Context context,
                             String username, String token) {
+        if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) return;
         sAeBridge   = bridge;
         sAppContext = context.getApplicationContext();
         sMainHandler = new Handler(Looper.getMainLooper());
@@ -126,28 +127,19 @@ public class RetroAchievementsManager {
         openLogFile();
         android.content.SharedPreferences prefs =
                 androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
-        String hostOverride = prefs.getString(PREF_HOST_OVERRIDE, "");
-        bridge.rcheevosSetHost(hostOverride);
-        if (!hostOverride.isEmpty()) raLog("Using RA host override: " + hostOverride);
+        prefs.edit().remove(PREF_HOST_OVERRIDE).apply();
+        bridge.rcheevosSetHost("https://retroachievements.org");
         bridge.rcheevosInit(username, token);
         boolean rpEnabled       = prefs.getBoolean("retroAchievementsRichPresence", false);
         boolean unofficialEnabled = prefs.getBoolean("retroAchievementsUnofficialEnabled", false);
         bridge.rcheevosSetRichPresenceEnabled(rpEnabled ? 1 : 0);
         bridge.rcheevosSetUnofficialEnabled(unofficialEnabled ? 1 : 0);
-        raLog("Initialized for user: " + username
-                + ", rich presence: " + rpEnabled
+        raLog("Initialized; rich presence: " + rpEnabled
                 + ", unofficial: " + unofficialEnabled);
     }
 
     public static String getUsername() { return sUsername; }
 
-    public static void setHostOverride(Context context, String host) {
-        String value = host == null ? "" : host.trim();
-        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-                .edit().putString(PREF_HOST_OVERRIDE, value).apply();
-        if (sAeBridge != null) sAeBridge.rcheevosSetHost(value);
-        Log.i(TAG, "Host override " + (value.isEmpty() ? "cleared" : "set to " + value));
-    }
 
     public static void setGameLoadListener(GameLoadListener listener) {
         sGameLoadListener = listener != null ? new WeakReference<>(listener) : null;
@@ -187,12 +179,18 @@ public class RetroAchievementsManager {
      * @param handle   Opaque handle to pass back to rcheevosServerResponse
      */
     public static void onServerCall(final String url, final String postData, final long handle) {
-        if (sAeBridge == null) return;
+        final AeBridgeLibrary bridge=sAeBridge;
+        if (bridge == null) return;
+        if (BuildConfig.RETRO64_PLAY_DISTRIBUTION || !paulscode.android.mupen64plusae.retro.LegacyNetworkPolicy.raApiUrl(url)) {
+            bridge.rcheevosServerResponse(handle, 403, "");
+            return;
+        }
         new Thread(() -> {
             int httpStatus = 0;
             String body = "";
             try {
                 HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(10_000);
                 conn.setReadTimeout(10_000);
                 conn.setRequestProperty("User-Agent", "mupen64plus-ae/3.0 (Android)");
@@ -206,22 +204,19 @@ public class RetroAchievementsManager {
                     conn.getOutputStream().write(bytes);
                 }
                 httpStatus = conn.getResponseCode();
+                if (httpStatus >= 300 && httpStatus < 400) throw new java.io.IOException("Redirect rejected");
                 InputStream is = httpStatus < 400
                         ? conn.getInputStream() : conn.getErrorStream();
                 if (is != null) body = new String(readAll(is), StandardCharsets.UTF_8);
                 String shortUrl = url.split("\\?")[0];
-                String snippet  = body.substring(0, Math.min(body.length(), 200));
-                if (httpStatus >= 400 || body.contains("\"Success\":false"))
-                    raLogW("HTTP " + httpStatus + " " + shortUrl + " -> " + snippet);
-                else
-                    Log.d(TAG, "HTTP " + httpStatus + " " + shortUrl + " -> " + snippet);
+                if (httpStatus >= 400) raLogW("HTTP " + httpStatus + " " + shortUrl);
             } catch (Exception e) {
                 raLogW("HTTP request failed for " + url.split("\\?")[0] + ": " + e.getMessage());
                 // RC_API_SERVER_RESPONSE_RETRYABLE_CLIENT_ERROR = -2
                 // Tells rcheevos this is a transient failure it should retry
                 httpStatus = -2;
             }
-            sAeBridge.rcheevosServerResponse(handle, httpStatus, body);
+            if (sAeBridge==bridge) bridge.rcheevosServerResponse(handle, httpStatus, body);
         }, "RA-HTTP").start();
     }
 

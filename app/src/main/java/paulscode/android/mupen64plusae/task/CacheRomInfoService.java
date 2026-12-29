@@ -316,7 +316,7 @@ public class CacheRomInfoService extends Service
             mConfigPath = extras.getString( ActivityHelper.Keys.CONFIG_PATH );
             mArtDir = extras.getString( ActivityHelper.Keys.ART_DIR );
             mSearchZips = extras.getBoolean( ActivityHelper.Keys.SEARCH_ZIPS );
-            mDownloadArt = extras.getBoolean( ActivityHelper.Keys.DOWNLOAD_ART );
+            mDownloadArt = paulscode.android.mupen64plusae.retro.LegacyNetworkPolicy.mayDownloadCover(paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION, extras.getBoolean( ActivityHelper.Keys.DOWNLOAD_ART ));
             mClearGallery = extras.getBoolean( ActivityHelper.Keys.CLEAR_GALLERY );
             mSearchSubdirectories = extras.getBoolean( ActivityHelper.Keys.SEARCH_SUBDIR );
             mSearchSingleFile = extras.getBoolean( ActivityHelper.Keys.SEARCH_SINGLE_FILE );
@@ -538,6 +538,7 @@ public class CacheRomInfoService extends Service
 
     private void downloadFile( String sourceUrl, String destPath )
     {
+        if (paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION || !paulscode.android.mupen64plusae.retro.LegacyNetworkPolicy.coverUrl(sourceUrl)) return;
         File destFile = new File(destPath);
         boolean fileCreationSuccess = true;
 
@@ -564,7 +565,12 @@ public class CacheRomInfoService extends Service
         {
             // Open the streams (throws exceptions)
             URL url = new URL( sourceUrl );
-            inStream = url.openStream();
+            javax.net.ssl.HttpsURLConnection connection=(javax.net.ssl.HttpsURLConnection)url.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(10000);
+            if (connection.getResponseCode()!=200) { connection.disconnect(); return; }
+            inStream = connection.getInputStream();
             outStream = new FileOutputStream( destPath );
 
             // Buffer the streams

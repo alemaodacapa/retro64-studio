@@ -826,6 +826,11 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         // Configure the list in the navigation drawer
         mDrawerList = findViewById( R.id.drawerNavigation );
         mDrawerList.setMenuResource( R.menu.gallery_drawer );
+        if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) {
+            mDrawerList.getMenu().findItem(R.id.menuItem_settings).getSubMenu().removeItem(R.id.menuItem_categoryNetplay);
+            mDrawerList.getMenu().findItem(R.id.menuItem_settings).getSubMenu().removeItem(R.id.menuItem_categoryRetroAchievements);
+            mDrawerList.reload();
+        }
 
         // Set up the header image in the navigation drawer
         mDrawerList.setImage(R.drawable.ouya_icon);
@@ -996,7 +1001,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         // A game that did not exist in the gallery was requested to be searched for
         if (!TextUtils.isEmpty(mScanForGameOnResume)) {
-            mCacheRomInfoFragment.refreshRoms(mScanForGameOnResume, true, true, false, false,
+            mCacheRomInfoFragment.refreshRoms(mScanForGameOnResume, true, false, false, false,
                     true, mAppData, mGlobalPrefs);
         }
     }
@@ -1194,10 +1199,10 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             ActivityHelper.startDataPrefsActivity( this );
             return true;
         } else if (item.getItemId() == R.id.menuItem_categoryNetplay) {
-            ActivityHelper.startNetplayPrefsActivity( this );
+            if (!BuildConfig.RETRO64_PLAY_DISTRIBUTION) ActivityHelper.startNetplayPrefsActivity( this );
             return true;
         } else if (item.getItemId() == R.id.menuItem_categoryRetroAchievements) {
-            ActivityHelper.startRetroAchievementsPrefsActivity( this );
+            if (!BuildConfig.RETRO64_PLAY_DISTRIBUTION) ActivityHelper.startRetroAchievementsPrefsActivity( this );
             return true;
          } else if (item.getItemId() == R.id.menuItem_categoryDefaults) {
             ActivityHelper.startDefaultPrefsActivity( this );
@@ -1338,6 +1343,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
                     item.goodName, item.displayName, true,
                     false, false);
         } else if (menuItem.getItemId() == R.id.menuItem_connectNetplayServer) {
+            if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) return;
             launchGameActivity(item.romUri,
                     item.zipUri,
                     item.md5, item.crc,
@@ -1345,6 +1351,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
                     item.goodName, item.displayName, true,
                     true, false);
         } else if (menuItem.getItemId() == R.id.menuItem_startNetplayServer) {
+            if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) return;
             launchGameActivity(item.romUri,
                     item.zipUri,
                     item.md5, item.crc,
@@ -1463,7 +1470,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         // Don't let the activity sleep in the middle of scan
         getWindow().setFlags( WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON );
 
-        mCacheRomInfoFragment.refreshRoms(searchUri, searchZips, true, clearGallery, searchSubdirectories,
+        mCacheRomInfoFragment.refreshRoms(searchUri, searchZips, !BuildConfig.RETRO64_PLAY_DISTRIBUTION && downloadArt, clearGallery, searchSubdirectories,
                 searchSingleFile, mAppData, mGlobalPrefs);
     }
 
@@ -1686,8 +1693,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         intent.putExtra( ActivityHelper.Keys.ROM_GOOD_NAME, romGoodName );
         intent.putExtra( ActivityHelper.Keys.ROM_DISPLAY_NAME, romDisplayName );
         intent.putExtra( ActivityHelper.Keys.DO_RESTART, doRestart );
-        intent.putExtra( ActivityHelper.Keys.NETPLAY_ENABLED, isNetplayEnabled );
-        intent.putExtra( ActivityHelper.Keys.NETPLAY_SERVER, isNetplayServer );
+        intent.putExtra( ActivityHelper.Keys.NETPLAY_ENABLED, !BuildConfig.RETRO64_PLAY_DISTRIBUTION && isNetplayEnabled );
+        intent.putExtra( ActivityHelper.Keys.NETPLAY_SERVER, !BuildConfig.RETRO64_PLAY_DISTRIBUTION && isNetplayServer );
         mLaunchGame.launch(intent);
     }
 

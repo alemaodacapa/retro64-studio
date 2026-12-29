@@ -4,5 +4,10 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:replace="android:maxSdkVersion" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:replace="android:maxSdkVersion" />
-    <application android:requestLegacyExternalStorage="false" tools:replace="android:requestLegacyExternalStorage" />
+    <application android:requestLegacyExternalStorage="false" android:usesCleartextTraffic="false" tools:replace="android:requestLegacyExternalStorage">
+        <!-- The Play edition supports local Bluetooth controllers, not legacy unauthenticated IP netplay or remote achievements. -->
+        <activity android:name="paulscode.android.mupen64plusae.persistent.NetplayPrefsActivity" tools:node="remove" />
+        <activity android:name="paulscode.android.mupen64plusae.persistent.RetroAchievementsPrefsActivity" tools:node="remove" />
+        <service android:name="paulscode.android.mupen64plusae.netplay.NetplayService" tools:node="remove" />
+    </application>
 </manifest>

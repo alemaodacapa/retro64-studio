@@ -6,7 +6,7 @@ ANDROID="{http://schemas.android.com/apk/res/android}"
 aab,manifest_path=map(Path,sys.argv[1:])
 manifest=ET.parse(manifest_path).getroot()
 assert manifest.get("package")=="br.com.hubplayer.retro64studio"
-assert manifest.get(ANDROID+"versionCode")=="400"
+assert manifest.get(ANDROID+"versionCode")=="401"
 assert manifest.find("uses-sdk").get(ANDROID+"targetSdkVersion")=="36"
 permissions={x.get(ANDROID+"name"):x for x in manifest.findall("uses-permission")}
 assert "com.android.vending.BILLING" in permissions
@@ -16,6 +16,10 @@ for perm in ("android.permission.READ_EXTERNAL_STORAGE","android.permission.WRIT
 app=manifest.find("application")
 assert app.get(ANDROID+"debuggable","false")=="false"
 assert app.get(ANDROID+"requestLegacyExternalStorage")=="false"
+assert app.get(ANDROID+"usesCleartextTraffic")=="false"
+components={n.get(ANDROID+"name","") for n in app if n.tag in ("activity","service","receiver")}
+for forbidden in ("RetroAchievementsHostOverrideReceiver","NetplayPrefsActivity","RetroAchievementsPrefsActivity","NetplayService"):
+    assert not any(c.endswith("."+forbidden) for c in components), forbidden
 metadata={x.get(ANDROID+"name"):x.get(ANDROID+"value") for x in app.findall("meta-data")}
 assert metadata["retro64_direct_checkout"]=="false"
 assert metadata["com.google.android.play.billingclient.version"]=="8.3.0"

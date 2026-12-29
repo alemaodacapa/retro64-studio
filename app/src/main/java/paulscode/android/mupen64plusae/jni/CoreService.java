@@ -640,7 +640,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             loadingSuccess = mCoreInterface.coreStartup(mGamePrefs.getCoreUserConfigDir(), null, mGlobalPrefs.coreUserDataDir,
                     mGlobalPrefs.coreUserCacheDir) == 0;
 
-            if (loadingSuccess && mGlobalPrefs.retroAchievementsEnabled
+            if (loadingSuccess && !paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION && mGlobalPrefs.retroAchievementsEnabled
                     && !mGlobalPrefs.retroAchievementsUsername.isEmpty()
                     && !mGlobalPrefs.retroAchievementsToken.isEmpty()) {
                 RetroAchievementsManager.init(mCoreInterface.getAeBridgeLibrary(),
@@ -1042,7 +1042,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             mArtPath = extras.getString( ActivityHelper.Keys.ROM_ART_PATH );
             mVideoRenderWidth = extras.getInt( ActivityHelper.Keys.VIDEO_RENDER_WIDTH );
             mVideoRenderHeight = extras.getInt( ActivityHelper.Keys.VIDEO_RENDER_HEIGHT );
-            mUsingNetplay = extras.getBoolean(ActivityHelper.Keys.NETPLAY_ENABLED);
+            mUsingNetplay = !paulscode.android.mupen64plusae.BuildConfig.RETRO64_PLAY_DISTRIBUTION && extras.getBoolean(ActivityHelper.Keys.NETPLAY_ENABLED);
 
             mGamePrefs = new GamePrefs( this, mRomMd5, mRomCrc, mRomHeaderName, mRomGoodName,
                     CountryCode.getCountryCode(mRomCountryCode).toString(), mAppData, mGlobalPrefs );

@@ -149,6 +149,7 @@ public class RetroAchievementsPrefsActivity extends AppCompatPreferenceActivity
                         + "&p=" + URLEncoder.encode(password, "UTF-8");
                 HttpURLConnection conn =
                         (HttpURLConnection) new URL(RA_LOGIN_URL).openConnection();
+                conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("POST");
                 conn.setDoOutput(true);
                 conn.setConnectTimeout(10_000);
@@ -161,10 +162,10 @@ public class RetroAchievementsPrefsActivity extends AppCompatPreferenceActivity
                 conn.getOutputStream().write(bodyBytes);
 
                 int status = conn.getResponseCode();
+                if (status >= 300 && status < 400) throw new java.io.IOException("Redirect rejected");
                 InputStream is = status < 400
                         ? conn.getInputStream() : conn.getErrorStream();
                 String body = new String(readAll(is), StandardCharsets.UTF_8);
-                Log.d(TAG, "Login response: " + body);
 
                 JSONObject json = new JSONObject(body);
                 if (json.optBoolean("Success")) {

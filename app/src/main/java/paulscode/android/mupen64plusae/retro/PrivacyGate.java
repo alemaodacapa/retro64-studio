@@ -57,8 +57,10 @@ public final class PrivacyGate {
     public static void review(Activity a,Runnable changed){
         if(!alive(a))return;
         new AlertDialog.Builder(a).setTitle("Privacidade e faixa etária")
-            .setItems(PlayAgeSignals.required()?new String[]{"Alterar faixa etária","Rever consentimento opcional","Sobre os jogos e a classificação indicativa","Consultar faixa etária no Google Play"}:new String[]{"Alterar faixa etária","Rever consentimento opcional","Sobre os jogos e a classificação indicativa"},(d,n)->{
-                if(n==0)askAge(a,changed);
+            .setItems(PlayAgeSignals.required()?new String[]{"Alterar faixa etária","Rever consentimento opcional","Sobre os jogos e a classificação indicativa","Consultar faixa etária no Google Play","Política de privacidade"}:new String[]{"Alterar faixa etária","Rever consentimento opcional","Sobre os jogos e a classificação indicativa","Política de privacidade"},(d,n)->{
+                if(n==(PlayAgeSignals.required()?4:3)){
+                    try{a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://hubplayer.com.br/?p=retro64-privacy")));}catch(Exception unavailable){Toast.makeText(a,"Navegador indisponível.",Toast.LENGTH_SHORT).show();}
+                }else if(n==0)askAge(a,changed);
                 else if(n==1)askConsent(a,changed);
                 else if(n==3){if(prefs(a).getInt(AGE,UNKNOWN)==NOT_DISCLOSED)askAge(a,changed);else consultStore(a,changed,()->askConsent(a,changed));}
                 else new AlertDialog.Builder(a).setTitle("Classificação dos jogos")

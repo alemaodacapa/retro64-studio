@@ -1,13 +1,13 @@
-name: Retro64 Play offline-signing candidate
+name: Retro64 v401 secure Play offline-signing candidate
 on:
   push:
-    branches: [play-offline-signing-candidate-20261229]
+    branches: [play-secure-offline-candidate-v401-20261229]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   unsigned-candidate:
-    if: github.ref_name == 'play-offline-signing-candidate-20261229'
+    if: github.ref_name == 'play-secure-offline-candidate-v401-20261229'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -58,6 +58,10 @@ jobs:
           (unset RETRO64_PLAY_BILLING_PUBLIC_KEY; fails_with 'Play release requires the app-specific public licensing key' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true)
           python3 ops/tests/check_premium_privacy.py
           python3 ops/tests/check_romless_launch.py
+          python3 ops/tests/check_play_v401_network.py
+          mkdir -p /tmp/retro64-secure-tests
+          javac -d /tmp/retro64-secure-tests app/src/main/java/paulscode/android/mupen64plusae/retro/LegacyNetworkPolicy.java ops/tests/java/LegacyNetworkPolicyTest.java
+          java -cp /tmp/retro64-secure-tests LegacyNetworkPolicyTest
           if git grep -n -E 'm64p_test_rom\.v64|mupen64plus_test_rom_v64' -- '*.java' '*.kt' '*.[ch]' '*.cpp'; then exit 1; fi
       - name: Build unsigned release AAB with genuine Play licensing key
         shell: bash
@@ -82,11 +86,11 @@ jobs:
           java -jar "$jar" dump config --bundle="$aab" > dist-play/BUNDLE-CONFIG.txt
           python3 ops/tests/check_offline_play_candidate.py "$aab" dist-play/MANIFEST.xml
           grep -F 'PAGE_ALIGNMENT_16K' dist-play/BUNDLE-CONFIG.txt
-          cp "$aab" dist-play/Retro64-Studio-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab
+          cp "$aab" dist-play/Retro64-Studio-v401-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab
           (cd dist-play && sha256sum *.aab > SHA256SUMS.txt)
           printf '%s\n' 'Unsigned Play release candidate, not an installable APK. Must be signed offline with official dedicated upload key; do not upload before owner verifies signature, release declarations, tester criteria and QA. Real public Play receipt key compiled. No live/test ads; Firebase SDK absent in this initial candidate. No bundled ROMs. No publishing.' > dist-play/README.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: Retro64-PLAY-OFFLINE-CANDIDATE-UNSIGNED
+          name: Retro64-v401-PLAY-OFFLINE-CANDIDATE-UNSIGNED
           path: dist-play/
           retention-days: 21

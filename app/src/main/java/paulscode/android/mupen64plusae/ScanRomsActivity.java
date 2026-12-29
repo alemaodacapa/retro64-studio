@@ -145,7 +145,8 @@ public class ScanRomsActivity extends AppCompatActivity {
         mCheckBox3 = findViewById(R.id.checkBox3);
         mCheckBox4 = findViewById(R.id.checkBox4);
         mCheckBox1.setChecked(true);
-        mCheckBox2.setChecked(true);
+        mCheckBox2.setChecked(false);
+        if (BuildConfig.RETRO64_PLAY_DISTRIBUTION) mCheckBox2.setVisibility(android.view.View.GONE);
         mCheckBox3.setChecked(false);
         mCheckBox4.setChecked(true);
     }

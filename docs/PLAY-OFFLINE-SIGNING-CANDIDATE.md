@@ -1,6 +1,6 @@
 # Play candidate requiring separate offline upload signing
 
-This branch is based on the verified Premium/privacy/ROM-less client. It builds one release Android App Bundle for `br.com.hubplayer.retro64studio`, version code 400, target API 36 and ARM64, **not signed or ready for direct installation**. The branch's dedicated workflow intentionally has no access to private credentials and does not deploy.
+This branch is based on the verified Premium/privacy/ROM-less client. It builds one release Android App Bundle for `br.com.hubplayer.retro64studio`, version code 401, target API 36 and ARM64, **not signed or ready for direct installation**. The branch's dedicated workflow intentionally has no access to private credentials and does not deploy.
 
 `retro64PlayOfflineCandidate=true` is a distinct, opt-in build mode. It requires `retro64PlayDistribution=true`, a parseable RSA public verification key (>=2048 bits) read from `RETRO64_PLAY_BILLING_PUBLIC_KEY`, and both production and test ads off. It rejects preflight mode, any upload-key environment variables, or ad enablement, and disables the debug variant. Normal signed Play release builds still reject an absent dedicated upload keystore or missing public key. The key in this workflow is the public app-specific Play licensing key, not an upload key.
 
@@ -9,8 +9,10 @@ The build uses the actual Play Billing one-time non-consumable product ID `retro
 ## Offline signing and verification (owner-controlled)
 
 1. Verify `SHA256SUMS.txt` from the workflow artifact and the bundle's actual manifest. Use the correct official upload key for this app. Never use debug or share/store private keystores in the public repository.
-2. Use Google's documented separate AAB signing flow: `jarsigner -keystore /secure/path/upload-key.p12 -signedjar signed-candidate.aab Retro64-Studio-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab upload-alias` (password via secure prompt), then `jarsigner -verify -verbose -certs signed-candidate.aab`. Verify certificate SHA-256 against owner-controlled upload certificate; verify the package/version again with bundletool and recalculate SHA-256. Reference: https://developer.android.com/build/building-cmdline .
+2. Use Google's documented separate AAB signing flow: `jarsigner -keystore /secure/path/upload-key.p12 -signedjar signed-candidate.aab Retro64-Studio-v401-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab upload-alias` (password via secure prompt), then `jarsigner -verify -verbose -certs signed-candidate.aab`. Verify certificate SHA-256 against owner-controlled upload certificate; verify the package/version again with bundletool and recalculate SHA-256. Reference: https://developer.android.com/build/building-cmdline .
 3. Only after verifying correct certificate and all release requirements, use the signed AAB in the requested Console draft or controlled test flow; not production availability. Version code must be unused in Play. This branch never uploads to the Console.
 4. Complete age/target-audience/Digital ECA and privacy/data safety declarations, app content, license compliance, app-ads.txt/account approval, genuine test purchase/restore (license testers only), physical device gameplay and refusal/revocation testing before any production publication. Update version code for subsequent builds. See PREMIUM-PRIVACY-RELEASE-GATES.md.
 
 The workflow verifies the actual bundle using pinned official bundletool, Billing manifest, public key and product in DEX, disabled ad compiler flags, no bundled ROM files, required runtime assets, native ARM64 and 16 KiB ELF/alignment, and absence of signing entries. The preflight artifact cannot replace offline certificate verification and real Play-distributed QA.
+
+Version 401 additionally disables legacy RetroAchievements, IP netplay/UPnP, and automatic network cover lookup in the Play build, preserving Bluetooth and local covers. See PLAY-V401-DATA-SAFETY-AUDIT.md.
