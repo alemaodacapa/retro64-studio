@@ -1,0 +1,100 @@
+name: Retro64 secure v402 Play device preview
+on:
+  push:
+    branches: [play-monetization-v402-candidate-20261229]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assemble-preview:
+    if: github.ref_name == 'play-monetization-v402-candidate-20261229'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Restrict to ARM64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if not f or not Path(f).is_file(): continue
+              p=Path(f)
+              s=p.read_text()
+              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "arm64-v8a"',s)
+              if s!=t:p.write_text(t)
+          PY
+      - name: Compile safe standalone Play preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset RETRO64_PLAY_BILLING_PUBLIC_KEY RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          test ! -f app/google-services.json
+          grep -F 'if (PUBLIC_KEY.isEmpty())' app/src/play/java/paulscode/android/mupen64plusae/retro/PlayPremium.java
+          python3 ops/tests/check_premium_privacy.py
+          python3 ops/tests/check_romless_launch.py
+          python3 ops/tests/check_play_v401_network.py
+          # Source fixture must never be a startup or gameplay dependency.
+          if git grep -n -E 'm64p_test_rom\.v64|mupen64plus_test_rom_v64' -- '*.java' '*.kt' '*.[ch]' '*.cpp'; then
+            echo 'Test ROM must not be a packaged runtime dependency'; exit 1
+          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PreviewSuffix=.monetization402preview -Pretro64HomebrewReviewed=true --stacktrace
+      - name: Verify signed preview APK and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          final=dist/Retro64-Studio-v402-Secure-Play-Preview-ARM64.apk
+          cp "$apk" "$final"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$final" > dist/SIGNATURE.txt
+          "$tools/zipalign" -c -P 16 4 "$final"
+          "$tools/aapt" dump badging "$final" > dist/APK-INFO.txt
+          "$tools/aapt" dump permissions "$final" > dist/APK-PERMISSIONS.txt
+          grep -F "name='br.com.hubplayer.retro64studio.monetization402preview'" dist/APK-INFO.txt
+          grep -F "versionCode='402'" dist/APK-INFO.txt
+          "$tools/aapt" dump xmltree "$final" AndroidManifest.xml > dist/MANIFEST.txt
+          if grep -E 'RetroAchievementsHostOverrideReceiver|NetplayPrefsActivity|RetroAchievementsPrefsActivity|\.netplay\.NetplayService' dist/MANIFEST.txt; then exit 1; fi
+          grep -F "application-debuggable" dist/APK-INFO.txt
+          grep -F "native-code: 'arm64-v8a'" dist/APK-INFO.txt
+          if grep -F 'android.permission.MANAGE_EXTERNAL_STORAGE' dist/APK-PERMISSIONS.txt; then exit 1; fi
+          python3 - <<'PY'
+          import zipfile,re
+          from pathlib import Path
+          configs=[p.read_text() for p in Path('app/build/generated').rglob('BuildConfig.java') if 'RETRO64_PLAY_DISTRIBUTION' in p.read_text()]
+          assert configs
+          for c in configs:
+              for name,value in [('RETRO64_PLAY_DISTRIBUTION','true'),('RETRO64_PRODUCTION_ADS_ENABLED','false'),('RETRO64_TEST_ADS','false'),('RETRO64_MEDIATION_QA','false'),('RETRO64_HOMEBREW_REVIEWED','true')]:
+                  assert re.search(r'\b'+name+r'\s*=\s*'+value+r'\s*;',c), name
+              assert re.search(r'\bRETRO64_PLAY_BILLING_PUBLIC_KEY\s*=\s*""\s*;',c)
+          with zipfile.ZipFile(next(Path('dist').glob('*.apk'))) as z:
+              assert z.testzip() is None
+              assert not any(n.lower().endswith(('.z64','.n64','.v64')) for n in z.namelist()), 'No bundled Nintendo ROMs allowed'
+              # A missing demo ROM must not remove actual core startup data.
+              for required in ('Glide64mk2.ini','RiceVideoLinux.ini','font.ttf','gln64.conf','gln64rom.conf','mupen64plus.ini','mupencheat.default'):
+                  assert 'assets/mupen64plus_data/' + required in z.namelist(), 'Missing runtime asset: ' + required
+              assert {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')} == {'arm64-v8a'}
+          PY
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          cp docs/PLAY-V402-PHYSICAL-QA.md dist/CHECKLIST-PT-BR.md
+          printf '%s\n' 'Private v402 phone preview only; no real billing, sample ads, or production ads; package ID is independent. Google Play Age Signals may not resolve in sideload; optional features remain off when uncertain. No ROMs included.' > dist/README.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Retro64-v402-Secure-Play-Preview-ARM64
+          path: dist/
+          retention-days: 21

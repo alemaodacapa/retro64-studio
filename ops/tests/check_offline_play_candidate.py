@@ -6,7 +6,7 @@ ANDROID="{http://schemas.android.com/apk/res/android}"
 aab,manifest_path=map(Path,sys.argv[1:])
 manifest=ET.parse(manifest_path).getroot()
 assert manifest.get("package")=="br.com.hubplayer.retro64studio"
-assert manifest.get(ANDROID+"versionCode")=="401"
+assert manifest.get(ANDROID+"versionCode")=="402"
 assert manifest.find("uses-sdk").get(ANDROID+"targetSdkVersion")=="36"
 permissions={x.get(ANDROID+"name"):x for x in manifest.findall("uses-permission")}
 assert "com.android.vending.BILLING" in permissions
@@ -32,7 +32,7 @@ configs=[p for p in Path("app/build/generated").rglob("BuildConfig.java") if "RE
 assert configs, "Missing generated BuildConfig"
 for p in configs:
     source=p.read_text()
-    for name,value in (("RETRO64_PLAY_DISTRIBUTION","true"),("RETRO64_PRODUCTION_ADS_ENABLED","false"),("RETRO64_TEST_ADS","false")):
+    for name,value in (("RETRO64_PLAY_DISTRIBUTION","true"),("RETRO64_PRODUCTION_ADS_ENABLED","false"),("RETRO64_TEST_ADS","false"),("RETRO64_MEDIATION_QA","false"),("RETRO64_HOMEBREW_REVIEWED","true")):
         assert re.search(r"\b"+name+r"\s*=\s*"+value+r"\s*;", source), name
     assert os.environ["RETRO64_PLAY_BILLING_PUBLIC_KEY"] in source
 with zipfile.ZipFile(aab) as z:
@@ -46,6 +46,9 @@ with zipfile.ZipFile(aab) as z:
     assert dex
     assert any(os.environ["RETRO64_PLAY_BILLING_PUBLIC_KEY"].encode() in x for x in dex), "Missing actual key in DEX"
     assert any(b"retro64_premium_lifetime" in x for x in dex), "Missing one-time product in DEX"
+    assert any(b"https://hubplayer.com.br/?p=retro64-homebrew" in x for x in dex), "Missing reviewed legal route"
+    for forbidden in (b"com/pangle/ads",b"com/facebook/ads/AudienceNetworkAds",b"com/unity3d/ads/UnityAds"):
+        assert not any(forbidden in x for x in dex), "Unexpected mediation SDK"
     libs=[n for n in names if n.startswith("base/lib/") and n.endswith(".so")]
     assert {n.split("/")[2] for n in libs}=={"arm64-v8a"}
     for lib in libs:
