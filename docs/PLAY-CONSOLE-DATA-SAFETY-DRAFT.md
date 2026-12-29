@@ -59,6 +59,13 @@ No manifesto Play, `MANAGE_EXTERNAL_STORAGE` é removida e READ/WRITE_EXTERNAL_S
 6. Conta pessoal recente: teste fechado Google Play com ao menos 12 testadores reais participando continuamente por 14 dias. Recrutar pessoas que possam testar e fornecer feedback, com autorização; teste Robo/Firebase não substitui essa etapa. Após cumprir os critérios, solicitar acesso à produção.
 7. Revalidar o commit atual, todos os resultados de testes, ficha, privacidade, app-ads.txt, direitos e políticas antes da aprovação de lançamento.
 
+## Vídeo promocional de pré-lançamento
+
+- Retro64 Studio | Prévia do projeto HubPlayer (canal Seo Summerside): https://youtube.com/shorts/0B2SWeoptD4
+- Vídeo de 33 segundos, não listado, incorporação ativada, sem restrição etária; verificações de direitos autorais concluídas sem problemas no YouTube em 28/12/2026.
+- Inclui Pixel (mascote animado) e gravação real do app de teste no Android virtual, com coleção vazia, navegação Jogos e Mini Studio. Sem ROM, gameplay, compra ou tráfego de anúncio real. A captura não demonstra a funcionalidade de gravação de jogos: vídeos específicos de permissões FGS continuam pendentes.
+- Quando a criação do app estiver liberada, testar o link no campo de vídeo promocional da ficha. Se o Console exigir formato `watch?v=`, usar o mesmo ID de vídeo `0B2SWeoptD4` e validar a prévia no próprio formulário. Não publicar a ficha antes da auditoria.
+
 ## Referências oficiais
 
 - Verificação: https://support.google.com/googleplay/android-developer/answer/10841920
