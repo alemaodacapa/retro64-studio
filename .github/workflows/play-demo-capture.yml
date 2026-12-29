@@ -70,7 +70,7 @@ jobs:
           adb shell svc data disable
           adb shell pm grant br.com.hubplayer.retro64studio.demopreview android.permission.POST_NOTIFICATIONS
           adb shell am start -W -n br.com.hubplayer.retro64studio.demopreview/paulscode.android.mupen64plusae.SplashActivity
-      - name: Capture real app navigation without games, personal data, purchases or advertisements
+      - name: Capture real app navigation without games, personal data, purchases or live ad requests
         shell: bash
         run: |
           set -euo pipefail
@@ -116,25 +116,37 @@ jobs:
               raise SystemExit("Real library screen not reached; do not use as product preview")
           screenshot("01-library")
           (out/"01-library.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
-          rec=subprocess.Popen(["adb","shell","screenrecord","--size","720x1280","--bit-rate","2600000","--time-limit","48","/sdcard/retro64-demo.mp4"])
+          rec=subprocess.Popen(["adb","shell","screenrecord","--size","720x1280","--bit-rate","2600000","--time-limit","75","/sdcard/retro64-demo.mp4"])
           try:
               time.sleep(4)
-              tap("retro64ThemeToggle","02-theme")
-              time.sleep(3)
-              tap("retro64ThemeToggle","03-theme-return")
+              # PopupMenu is a separate accessibility window: close via BACK,
+              # not via the underlying gear, which is not visible to uiautomator.
+              assert tap("retro64ThemeToggle","02-theme"), "theme menu missing"
               time.sleep(2)
-              tap("retro64NavGames","04-games")
-              time.sleep(3)
-              tap("retro64Home","05-home")
+              adb("shell","input","keyevent","4")
               time.sleep(2)
-              opened=tap("retro64MiniStudio","06-studio")
-              if opened:
-                  time.sleep(5)
+              assert find(ui(),"retro64Home") is not None, "popup did not dismiss"
+              assert tap("retro64NavGames","03-games"), "Games navigation missing"
+              time.sleep(3)
+              if find(ui(),"retro64Home") is not None:
+                  tap("retro64Home","04-home")
+              else:
+                  adb("shell","input","keyevent","4")
+                  time.sleep(2)
+              assert find(ui(),"retro64MiniStudio") is not None, "Studio control missing"
+              assert tap("retro64MiniStudio","05-studio"), "Studio navigation failed"
+              time.sleep(5)
+              if find(ui(),"retro64Home") is not None:
+                  tap("retro64Home","06-home")
+              else:
                   adb("shell","input","keyevent","4")
                   time.sleep(3)
-              screenshot("07-final")
+              if find(ui(),"retro64Media") is not None:
+                  tap("retro64Media","07-media")
+                  time.sleep(4)
+              screenshot("08-final")
           finally:
-              try: rec.wait(timeout=90)
+              try: rec.wait(timeout=120)
               except subprocess.TimeoutExpired:
                   rec.terminate()
                   rec.wait(timeout=15)
