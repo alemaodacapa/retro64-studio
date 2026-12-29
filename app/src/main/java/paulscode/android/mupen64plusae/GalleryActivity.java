@@ -639,7 +639,13 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         findViewById(R.id.retro64ThemeToggle).setOnClickListener(v->{
             android.widget.PopupMenu menu=new android.widget.PopupMenu(this,v);
             menu.getMenu().add(0,1,0,"Configurações");menu.getMenu().add(0,2,1,retro64LightMode()?"Tema escuro":"Tema claro");
-            menu.setOnMenuItemClickListener(i->{if(i.getItemId()==1)onOpenDrawerButtonClicked(v);else{getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putBoolean("light",!retro64LightMode()).apply();retro64ApplyTheme();}return true;});menu.show();
+            if (paulscode.android.mupen64plusae.retro.AnalyticsConsent.available(this)) menu.getMenu().add(0,3,2,"Privacidade e medição");
+            menu.setOnMenuItemClickListener(i->{
+                if(i.getItemId()==1)onOpenDrawerButtonClicked(v);
+                else if(i.getItemId()==3)paulscode.android.mupen64plusae.retro.AnalyticsConsent.show(this);
+                else{getSharedPreferences("retro64_ui",MODE_PRIVATE).edit().putBoolean("light",!retro64LightMode()).apply();retro64ApplyTheme();}
+                return true;
+            });menu.show();
         });
         findViewById(R.id.retro64Remove).setOnClickListener(v->retro64ConfirmRemove());
         retro64Consent();
