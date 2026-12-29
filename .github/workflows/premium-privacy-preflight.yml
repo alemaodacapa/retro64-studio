@@ -58,7 +58,7 @@ jobs:
           assert not p.exists()
           p.write_text(json.dumps(obj))
           PY
-            ./gradlew :app:compileReleaseJavaWithJavac -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64FirebaseAnalytics=true --stacktrace
+            ./gradlew :app:compileReleaseJavaWithJavac :app:processReleaseManifest -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64FirebaseAnalytics=true --stacktrace
             python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
