@@ -2,7 +2,7 @@ name: Retro64 privacy Play device preview
 on:
   push:
     branches: [premium-privacy-app-20261229]
-    paths: ['.github/workflows/play-privacy-device-preview.yml']
+    paths: ['.github/workflows/play-privacy-device-preview.yml', 'app/src/main/assets/**', 'ops/tests/fixtures/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,6 +44,10 @@ jobs:
           test ! -f app/google-services.json
           grep -F 'if (PUBLIC_KEY.isEmpty())' app/src/play/java/paulscode/android/mupen64plusae/retro/PlayPremium.java
           python3 ops/tests/check_premium_privacy.py
+          # Source fixture must never be a startup or gameplay dependency.
+          if git grep -n -F 'm64p_test_rom.v64' -- app/src/main/java app/src/play/java app/src/direct/java '*.[ch]' '*.cpp'; then
+            echo 'Test ROM must not be a packaged runtime dependency'; exit 1
+          fi
           chmod +x gradlew
           ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64TestAds=true -Pretro64PreviewSuffix=.privacydevicepreview --stacktrace
       - name: Verify signed preview APK and checksum
@@ -70,6 +74,9 @@ jobs:
           with zipfile.ZipFile(next(Path('dist').glob('*.apk'))) as z:
               assert z.testzip() is None
               assert not any(n.lower().endswith(('.z64','.n64','.v64')) for n in z.namelist()), 'No bundled Nintendo ROMs allowed'
+              # A missing demo ROM must not remove actual core startup data.
+              for required in ('Glide64mk2.ini','RiceVideoLinux.ini','font.ttf','gln64.conf','gln64rom.conf','mupen64plus.ini','mupencheat.default'):
+                  assert 'assets/mupen64plus_data/' + required in z.namelist(), 'Missing runtime asset: ' + required
               assert {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')} == {'arm64-v8a'}
           PY
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
