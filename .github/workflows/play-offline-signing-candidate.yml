@@ -1,13 +1,13 @@
 name: Retro64 v402 secure Play offline-signing candidate
 on:
   push:
-    branches: [play-monetization-v402-candidate-20261229]
+    branches: [play-monetization-v402-aab-retry-20261229]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   unsigned-candidate:
-    if: github.ref_name == 'play-monetization-v402-candidate-20261229'
+    if: github.ref_name == 'play-monetization-v402-aab-retry-20261229'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -45,12 +45,15 @@ jobs:
           chmod +x gradlew
           test ! -f app/google-services.json
           unset RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          # Resolve SDK and Gradle dependencies in a valid, unsigned configuration first.
+          # A dependency/network failure must not be mistaken for the safety guard.
+          ./gradlew :app:help -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true -Pretro64HomebrewReviewed=true --stacktrace
           fails_with() {
               local msg="$1"; shift
               if ./gradlew :app:help "$@" > /tmp/guard.log 2>&1; then
                   echo "Unsafe configuration unexpectedly passed"; exit 1
               fi
-              grep -F "$msg" /tmp/guard.log
+              grep -F "$msg" /tmp/guard.log || { echo "Expected guard diagnostic was not observed"; tail -n 80 /tmp/guard.log; exit 1; }
           }
           fails_with 'Play release requires the four upload signing environment variables' -Pretro64PlayDistribution=true
           fails_with 'Offline Play candidate requires Play distribution, no preflight and no ads' -Pretro64PlayDistribution=true -Pretro64PlayOfflineCandidate=true -Pretro64ProductionAdsEnabled=true
