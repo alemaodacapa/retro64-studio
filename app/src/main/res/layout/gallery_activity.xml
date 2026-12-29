@@ -64,6 +64,7 @@
                     <ImageButton android:id="@+id/retro64Remove" android:visibility="gone" android:layout_width="44dp" android:layout_height="42dp" android:src="@android:drawable/ic_menu_delete" android:contentDescription="Retirar jogo da coleção"/>
                 </LinearLayout>
                 <Button android:id="@+id/retro64Privacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Opções de privacidade" android:visibility="gone"/>
+                <Button android:id="@+id/retro64LegalGames" android:layout_width="match_parent" android:layout_height="44dp" android:minHeight="0dp" android:text="↗ HubPlayer · Jogos autorizados" android:textAllCaps="false" android:textColor="#E7FFF5" android:backgroundTint="#087E68" android:visibility="gone"/>
                 <Button android:id="@+id/retro64Donate" android:layout_width="match_parent" android:layout_height="38dp" android:minHeight="0dp" android:text="Doar pelo PayPal" android:textSize="12sp" android:textAllCaps="false" android:backgroundTint="#FFD140" android:textColor="#17202A" android:visibility="gone"/>
             </LinearLayout>
 

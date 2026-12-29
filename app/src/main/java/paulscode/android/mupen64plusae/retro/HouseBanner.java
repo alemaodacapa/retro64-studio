@@ -26,12 +26,12 @@ public final class HouseBanner {
     private static final int[][] COLORS={{0xff087b9c,0xff10266c},{0xff073f78,0xff072b35},{0xff126838,0xff332510},{0xff58289a,0xff251545},{0xff0d7868,0xff11466b}};
     private final FrameLayout slot;private final Runnable onPremium;private final Handler handler=new Handler(Looper.getMainLooper());private int index;private boolean running;
     public HouseBanner(FrameLayout slot){this(slot,()->{});}
-    public HouseBanner(FrameLayout slot,Runnable onPremium){this.slot=slot;this.onPremium=onPremium;index=(int)(System.currentTimeMillis()/14000%CAMPAIGNS.length);}
+    public HouseBanner(FrameLayout slot,Runnable onPremium){this.slot=slot;this.onPremium=onPremium;index=(int)(System.currentTimeMillis()/15000%CAMPAIGNS.length);}
     private int dp(int n){return Math.round(n*slot.getResources().getDisplayMetrics().density);}
-    public void start(){if(running)return;if(PremiumClient.active(slot.getContext())||!PrivacyGate.showHouse(slot.getContext())){hidePremium();return;}slot.setVisibility(View.VISIBLE);running=true;render();handler.postDelayed(tick,14000);}
+    public void start(){if(running)return;if(PremiumClient.active(slot.getContext())||!PrivacyGate.canRequestGoogleAds(slot.getContext())){hidePremium();return;}slot.setVisibility(View.VISIBLE);running=true;render();handler.postDelayed(tick,15000);}
     private void hidePremium(){stop();slot.setVisibility(View.GONE);onPremium.run();}
     public void stop(){running=false;handler.removeCallbacks(tick);slot.removeAllViews();slot.setVisibility(View.GONE);}
-    private final Runnable tick=new Runnable(){public void run(){if(!running)return;if(PremiumClient.active(slot.getContext())||!PrivacyGate.showHouse(slot.getContext())){hidePremium();return;}index=(index+1)%CAMPAIGNS.length;render();handler.postDelayed(this,14000);}};
+    private final Runnable tick=new Runnable(){public void run(){if(!running)return;if(PremiumClient.active(slot.getContext())||!PrivacyGate.canRequestGoogleAds(slot.getContext())){hidePremium();return;}index=(index+1)%CAMPAIGNS.length;render();handler.postDelayed(this,15000);}};
     private TextView text(String s,float size,int color,boolean bold){TextView v=new TextView(slot.getContext());v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setMaxLines(1);v.setEllipsize(android.text.TextUtils.TruncateAt.END);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
     private void render(){
         Context c=slot.getContext();slot.removeAllViews();String[] campaign=CAMPAIGNS[index];LinearLayout row=new LinearLayout(c);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(9),dp(3),dp(9),dp(3));
@@ -39,7 +39,8 @@ public final class HouseBanner {
         TextView icon=text(campaign[0],23,index==2?0xffffd84b:Color.WHITE,true);icon.setGravity(Gravity.CENTER);row.addView(icon,new LinearLayout.LayoutParams(dp(42),-1));
         LinearLayout words=new LinearLayout(c);words.setOrientation(1);words.addView(text(campaign[1],14,Color.WHITE,true));words.addView(text(campaign[2],10,0xffe8fff6,false));row.addView(words,new LinearLayout.LayoutParams(0,-2,1));
         TextView label=text("Promoção própria ›",10,Color.WHITE,true);row.addView(label);
-        row.setContentDescription("Promoção de site próprio: "+campaign[1]+". Abrir site.");row.setOnClickListener(v->{if(PremiumClient.active(c)||!PrivacyGate.showHouse(c)){hidePremium();return;}try{c.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(campaign[3])));}catch(Exception ignored){}});
+        TextView close=text("×",20,Color.WHITE,true);close.setGravity(Gravity.CENTER);close.setContentDescription("Fechar promoção");row.addView(close,new LinearLayout.LayoutParams(dp(42),-1));close.setOnClickListener(v->stop());
+        row.setContentDescription("Promoção de site próprio: "+campaign[1]+". Abrir site.");row.setOnClickListener(v->{if(PremiumClient.active(c)||!PrivacyGate.canRequestGoogleAds(c)){hidePremium();return;}try{c.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(campaign[3])));}catch(Exception ignored){}});
         slot.addView(row,new FrameLayout.LayoutParams(-1,-1));
     }
 }

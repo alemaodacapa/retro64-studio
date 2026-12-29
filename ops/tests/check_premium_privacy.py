@@ -22,7 +22,8 @@ assert "info.canRequestAds()" in gallery and "retro64CanLoad(epoch,info)" in gal
 assert "4638855525" not in gallery
 game=(base/"game/GameActivity.java").read_text()
 assert "PremiumClient.watch(this,this::retro64GameAds)" in game
-assert "PrivacyGate.showHouse(this)" in game
+assert "AdBreakPolicy.mayOffer" in game
+assert "Never show promotions during gameplay or capture" in game
 client=(base/"retro/PremiumClient.java").read_text()
 assert "return play()?PlayPremium.active(c)" in client
 assert "EntitlementPolicy.resolve(" in client and "entitlementChanged(a)" in client

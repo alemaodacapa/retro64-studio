@@ -1,0 +1,97 @@
+name: Retro64 natural-return monetization QA
+on:
+  push:
+    branches: [monetization-natural-breaks-20261229]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify privacy, ads, and confirmed receipt policy
+        run: |
+          set -euo pipefail
+          src=app/src/main/java/paulscode/android/mupen64plusae/retro
+          mkdir -p /tmp/retro64-policy
+          javac -d /tmp/retro64-policy "$src/AdPolicy.java" "$src/PrivacyPolicy.java" "$src/EntitlementPolicy.java" ops/tests/java/AdPolicyTest.java ops/tests/java/PremiumPrivacyPolicyTest.java
+          java -cp /tmp/retro64-policy paulscode.android.mupen64plusae.retro.AdPolicyTest
+          java -cp /tmp/retro64-policy paulscode.android.mupen64plusae.retro.PremiumPrivacyPolicyTest
+          python3 ops/tests/check_premium_privacy.py
+          python3 ops/tests/check_romless_launch.py
+          python3 ops/tests/check_play_v401_network.py
+          javac -d /tmp/retro64-policy "$src/AdBreakPolicy.java" ops/tests/java/AdBreakPolicyTest.java
+          java -cp /tmp/retro64-policy AdBreakPolicyTest
+  compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [direct, play, mediation-qa]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compile with no live ads, signing keys or payments
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if [ "${{ matrix.distribution }}" = "mediation-qa" ]; then
+            ./gradlew :app:compileDebugJavaWithJavac -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64MediationQa=true --stacktrace
+            ./gradlew :app:dependencies --configuration debugRuntimeClasspath -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64MediationQa=true > /tmp/mediation-deps.txt
+            grep -F "com.google.ads.mediation:pangle:7.9.0.9.0" /tmp/mediation-deps.txt
+            grep -F "com.google.ads.mediation:facebook:6.21.0.1" /tmp/mediation-deps.txt
+            grep -F "com.google.ads.mediation:unity:4.16.6.0" /tmp/mediation-deps.txt
+          elif [ "${{ matrix.distribution }}" = "play-analytics" ]; then
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          pkg='br.com.hubplayer.retro64studio'
+          obj={'project_info':{'project_number':'123456789012','project_id':'retro64-offline-preflight','storage_bucket':'retro64-offline-preflight.appspot.com'},'client':[{'client_info':{'mobilesdk_app_id':'1:123456789012:android:0123456789abcdef','android_client_info':{'package_name':pkg}},'oauth_client':[],'api_key':[{'current_key':'AIza'+'A'*35}],'services':{}}],'configuration_version':'1'}
+          p=Path('app/google-services.json')
+          assert not p.exists()
+          p.write_text(json.dumps(obj))
+          PY
+            ./gradlew :app:compileReleaseJavaWithJavac :app:processReleaseManifest -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64FirebaseAnalytics=true --stacktrace
+            python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          ns='{http://schemas.android.com/apk/res/android}'
+          matches=[]
+          for path in Path('app/build/intermediates').rglob('AndroidManifest.xml'):
+              if 'release' in str(path).lower() and ('merged_manifest' in str(path) or 'packaged_manifest' in str(path)):
+                  root=ET.parse(path).getroot()
+                  app=root.find('application')
+                  if app is None: continue
+                  names={p.get(ns+'name') for p in app.findall('provider')}
+                  assert 'com.google.firebase.provider.FirebaseInitProvider' not in names
+                  metadata={e.get(ns+'name'):e.get(ns+'value') for e in app.findall('meta-data')}
+                  assert metadata.get('firebase_analytics_collection_enabled')=='false'
+                  assert metadata.get('com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT')=='true'
+                  matches.append(path)
+          assert matches, 'No merged release manifest found'
+          PY
+          elif [ "${{ matrix.distribution }}" = "play" ]; then
+            ./gradlew :app:compileDebugJavaWithJavac -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true --stacktrace
+          else
+            ./gradlew :app:compileDebugJavaWithJavac --stacktrace
+          fi
+      - name: Clean offline config
+        if: always()
+        run: rm -f app/google-services.json

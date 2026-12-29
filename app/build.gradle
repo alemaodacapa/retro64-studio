@@ -9,6 +9,10 @@ def playPreflight = project.findProperty("retro64PlayPreflight") == "true"
 def playOfflineCandidate = project.findProperty("retro64PlayOfflineCandidate") == "true"
 def productionAds = project.findProperty("retro64ProductionAdsEnabled") == "true"
 def testAds = project.findProperty("retro64TestAds") == "true"
+def mediationQa = project.findProperty("retro64MediationQa") == "true"
+def homebrewReviewed = project.findProperty("retro64HomebrewReviewed") == "true"
+if (mediationQa && (!playPreflight || productionAds || testAds || playOfflineCandidate)) throw new GradleException("Mediation is dependency QA only, never live or sample ad serving")
+if (mediationQa && gradle.startParameter.taskNames.any { it.toLowerCase().matches(".*(assemble|bundle|package|install).*") }) throw new GradleException("Mediation QA cannot produce installable artifacts")
 // The official Firebase client config is supplied securely for a release build.
 def analyticsEnabled = project.findProperty("retro64FirebaseAnalytics") == "true"
 if (analyticsEnabled) {
@@ -77,6 +81,8 @@ android {
         buildConfigField "boolean", "RETRO64_PLAY_DISTRIBUTION", playDistribution.toString()
         buildConfigField "boolean", "RETRO64_PRODUCTION_ADS_ENABLED", productionAds.toString()
         buildConfigField "boolean", "RETRO64_TEST_ADS", testAds.toString()
+        buildConfigField "boolean", "RETRO64_MEDIATION_QA", mediationQa.toString()
+        buildConfigField "boolean", "RETRO64_HOMEBREW_REVIEWED", homebrewReviewed.toString()
         buildConfigField "String", "RETRO64_PLAY_BILLING_PUBLIC_KEY", '"' + (playDistribution ? playBillingPublicKey : '') + '"'
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
@@ -165,7 +171,16 @@ androidComponents {
     }
 }
 
+if (mediationQa) {
+    repositories { maven { url = uri('https://artifact.bytedance.com/repository/pangle/'); content { includeGroupByRegex('com[.]pangle.*'); includeGroup('com.bytedance.sdk') } } }
+    configurations.configureEach { resolutionStrategy.force 'com.google.android.gms:play-services-ads:24.9.0' }
+}
 dependencies {
+    if (mediationQa) {
+        implementation 'com.google.ads.mediation:pangle:7.9.0.9.0'
+        implementation 'com.google.ads.mediation:facebook:6.21.0.1'
+        implementation 'com.google.ads.mediation:unity:4.16.6.0'
+    }
     if (analyticsEnabled) implementation 'com.google.firebase:firebase-analytics:24.0.0'
     if (playDistribution) {
         implementation 'com.android.billingclient:billing:8.3.0'

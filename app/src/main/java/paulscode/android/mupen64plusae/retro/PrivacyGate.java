@@ -102,7 +102,7 @@ public final class PrivacyGate {
             return;
         }
         new AlertDialog.Builder(a).setTitle("Sua escolha de privacidade")
-            .setMessage("Medição opcional: permite estatísticas de uso e informações técnicas ao Google Analytics. Anúncios do Google: permite solicitar anúncios ao AdMob; o Google pode exibir uma etapa adicional de consentimento e opções de privacidade. Não enviamos nomes de ROMs, gravações ou dados de compra ao Analytics. Promoções dos nossos sites podem aparecer sem medição. Você pode recusar e continuar jogando. Altere ou revogue sua escolha nas configurações.")
+            .setMessage("Medição opcional: permite estatísticas de uso e informações técnicas ao Google Analytics. Anúncios do Google: permite solicitar anúncios ao AdMob; o Google pode exibir uma etapa adicional de consentimento e opções de privacidade. Não enviamos nomes de ROMs, gravações ou dados de compra ao Analytics. Promoções dos nossos sites também dependem da sua opção de anúncios e aparecem somente ao voltar à biblioteca após jogar. Você pode recusar e continuar jogando. Altere ou revogue sua escolha nas configurações.")
             .setPositiveButton("Aceitar opcionais",(d,w)->save(a,true,true,changed))
             .setNegativeButton("Recusar opcionais",(d,w)->save(a,false,false,changed))
             .setNeutralButton("Personalizar",(d,w)->customize(a,changed))

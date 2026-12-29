@@ -262,7 +262,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         if(mGridView!=null&&mGridView.getPaddingBottom()!=0)
             mGridView.setPadding(mGridView.getPaddingLeft(),mGridView.getPaddingTop(),mGridView.getPaddingRight(),0);
     }
-    private boolean retro64AdsAllowed() { return paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)&&paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),BuildConfig.DEBUG,RETRO64_PRODUCTION_ADS_ENABLED,BuildConfig.RETRO64_TEST_ADS); }
+    private boolean retro64AdsAllowed() { return retro64BreakSession&&!BuildConfig.RETRO64_MEDIATION_QA&&paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)&&paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),BuildConfig.DEBUG,RETRO64_PRODUCTION_ADS_ENABLED,BuildConfig.RETRO64_TEST_ADS); }
 
 
     public void onRetro64MiniStudioClick(android.view.View view)
@@ -284,7 +284,9 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     private static final String RETRO64_TEST_NATIVE_ID = "ca-app-pub-3940256099942544/2247696110";
     private paulscode.android.mupen64plusae.retro.HouseBanner retro64House;
     private boolean retro64AdLoading;
-    private boolean retro64AdsForeground;
+    private boolean retro64AdsForeground,retro64BreakSession;
+    private final android.os.Handler retro64BreakClock=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable retro64EndBreak=()->{retro64BreakSession=false;retro64ClearBanner();retro64ClearHouse();};
     private com.google.android.ump.ConsentInformation retro64UmpInfo;
     private boolean retro64ConsentRequested;
     private boolean retro64PrivacyStarted;
@@ -335,7 +337,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         if(retro64House!=null){retro64House.stop();retro64House=null;}
         View slot=findViewById(R.id.retro64HouseSlot);if(slot!=null)slot.setVisibility(View.GONE);
     }
-    private boolean retro64AdEligible(){return retro64AdsForeground&&paulscode.android.mupen64plusae.retro.PrivacyGate.showHouse(this)&&paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);}
+    private boolean retro64AdEligible(){return retro64AdsForeground&&retro64BreakSession&&paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)&&paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);}
     private void retro64SlotHeight(android.widget.FrameLayout slot,int dp){
         int target=Math.round(dp*getResources().getDisplayMetrics().density);
         if(slot.getLayoutParams().height!=target){slot.getLayoutParams().height=target;slot.requestLayout();}
@@ -365,12 +367,14 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         com.google.android.gms.ads.MobileAds.initialize(this,status->runOnUiThread(()->{
             if(!retro64CanLoad(epoch,info)){if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}
             // Reserve the larger native format only when enough height remains for the game collection.
-            if(!paulscode.android.mupen64plusae.retro.AdPolicy.preferNative(getResources().getConfiguration().screenHeightDp)){
+            android.app.ActivityManager memory=getSystemService(android.app.ActivityManager.class);
+            if(memory==null||memory.isLowRamDevice()||!paulscode.android.mupen64plusae.retro.AdPolicy.preferNative(getResources().getConfiguration().screenHeightDp)){
                 retro64LoadBanner(slot,epoch,info);return;
             }
             String unit=BuildConfig.RETRO64_TEST_ADS?RETRO64_TEST_NATIVE_ID:RETRO64_NATIVE_ID;
             try{
                 new com.google.android.gms.ads.AdLoader.Builder(this,unit)
+                    .withNativeAdOptions(new com.google.android.gms.ads.nativead.NativeAdOptions.Builder().setVideoOptions(new com.google.android.gms.ads.VideoOptions.Builder().setStartMuted(true).build()).build())
                     .forNativeAd(ad->runOnUiThread(()->{
                         if(!retro64CanLoad(epoch,info)){ad.destroy();if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}
                         try{
@@ -676,6 +680,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         findViewById(R.id.retro64Media).setOnClickListener(v->retro64OpenMiniStudio());
         findViewById(R.id.retro64Games).setOnClickListener(v->retro64Mode(1));
         findViewById(R.id.retro64NavGames).setOnClickListener(v->retro64Mode(1));
+        View legal=findViewById(R.id.retro64LegalGames);legal.setVisibility(BuildConfig.RETRO64_HOMEBREW_REVIEWED?View.VISIBLE:View.GONE);
+        legal.setOnClickListener(v->{if(BuildConfig.RETRO64_HOMEBREW_REVIEWED)try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://hubplayer.com.br/?p=retro64-homebrew")));}catch(Exception ignored){}});
         findViewById(R.id.retro64Home).setOnClickListener(v->retro64Mode(0));
         findViewById(R.id.retro64SeeAll).setOnClickListener(v->retro64Mode(1));
         findViewById(R.id.retro64ThemeToggle).setOnClickListener(v->{
@@ -953,7 +959,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
     public void onPause() {
         Log.i("GalleryActivity", "onPause");
 
-        retro64AdsForeground=false;
+        retro64AdsForeground=false;retro64BreakSession=false;retro64BreakClock.removeCallbacks(retro64EndBreak);
         retro64ConsentRequested=false;retro64UmpInfo=null;
         paulscode.android.mupen64plusae.retro.PremiumClient.unwatch(this);
         retro64ClearHouse();
@@ -975,6 +981,9 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
 
         super.onResume();
         retro64AdsForeground=true;
+        retro64BreakSession=paulscode.android.mupen64plusae.retro.AdBreakLedger.consume(this);
+        retro64BreakClock.removeCallbacks(retro64EndBreak);
+        if(retro64BreakSession)retro64BreakClock.postDelayed(retro64EndBreak,paulscode.android.mupen64plusae.retro.AdBreakPolicy.DISPLAY_MS);
         if(!retro64PrivacyStarted){retro64PrivacyStarted=true;paulscode.android.mupen64plusae.retro.PrivacyGate.ensure(this,this::retro64PrivacyChanged);}
         retro64RefreshEntitlement();
         paulscode.android.mupen64plusae.retro.PremiumClient.watch(this,this::retro64RefreshEntitlement);

@@ -166,6 +166,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private paulscode.android.mupen64plusae.retro.HouseBanner retro64GameHouse;
     private final android.os.Handler retro64CaptureClock=new android.os.Handler(android.os.Looper.getMainLooper());
     private int retro64CaptureMode;
+    private long retro64ActiveMs,retro64PreviousTick;
+    private boolean retro64WasActive;
     private int retro64LowFpsSamples;
     private boolean retro64Recovery;
     private static final int RETRO64_PROJECTION=6411, RETRO64_AUDIO_PERMISSION=6412;
@@ -174,16 +176,18 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         long v=paulscode.android.mupen64plusae.retro.GameCaptureService.started,a=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
         ((android.widget.Button)findViewById(R.id.retro64GameVideo)).setText(v>0?"■ Vídeo":"● Vídeo");
         ((android.widget.Button)findViewById(R.id.retro64GameAudio)).setText(a>0?"■ Áudio":"● Áudio");
+        long now=android.os.SystemClock.elapsedRealtime();
+        boolean active=retro64Foreground&&!retro64EditingControls&&mDrawerLayout!=null&&!mDrawerLayout.isDrawerOpen(GravityCompat.START)&&retro64LastFrame>0&&now-retro64LastFrame<1500&&v==0&&a==0;
+        retro64ActiveMs=paulscode.android.mupen64plusae.retro.AdBreakPolicy.accrue(retro64ActiveMs,retro64PreviousTick,now,retro64WasActive,active);
+        retro64PreviousTick=now;retro64WasActive=active;
         long started=Math.max(v,a);counter.setVisibility(started>0?View.VISIBLE:View.GONE);
         if(started>0){long sec=(android.os.SystemClock.elapsedRealtime()-started)/1000;((android.widget.TextView)counter).setText(String.format(java.util.Locale.ROOT,"%02d:%02d",sec/60,sec%60));}
         retro64CaptureClock.postDelayed(this,500);
     }};
     private void retro64GameAds(){
-        android.widget.FrameLayout slot=findViewById(R.id.retro64GameBanner);if(slot==null)return;
-        if(!retro64Foreground||isFinishing()||isDestroyed())return;
-        boolean eligible=paulscode.android.mupen64plusae.retro.PrivacyGate.showHouse(this)&&paulscode.android.mupen64plusae.retro.AdPolicy.showHouse(paulscode.android.mupen64plusae.retro.PremiumClient.active(this),getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT);
-        if(!eligible){if(retro64GameHouse!=null)retro64GameHouse.stop();retro64GameHouse=null;slot.setVisibility(View.GONE);return;}
-        slot.setVisibility(View.VISIBLE);if(retro64GameHouse==null){retro64GameHouse=new paulscode.android.mupen64plusae.retro.HouseBanner(slot,this::retro64GameAds);retro64GameHouse.start();}
+        android.widget.FrameLayout slot=findViewById(R.id.retro64GameBanner);
+        if(retro64GameHouse!=null){retro64GameHouse.stop();retro64GameHouse=null;}
+        if(slot!=null)slot.setVisibility(View.GONE); // Never show promotions during gameplay or capture.
     }
     private void retro64StartCapture(int mode){
         if(android.os.Build.VERSION.SDK_INT<29){android.widget.Toast.makeText(this,"Captura interna exige Android 10+",0).show();return;}
@@ -1008,7 +1012,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
 
     @Override
     public void onPause() {
-        retro64Foreground=false;
+        retro64Foreground=false;retro64WasActive=false;retro64PreviousTick=0;
         paulscode.android.mupen64plusae.retro.PremiumClient.unwatch(this);
         if(retro64GameHouse!=null){retro64GameHouse.stop();retro64GameHouse=null;}
         if(retro64EditingControls)retro64FinishControlEdit(false,false);
@@ -1189,6 +1193,10 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onExitFinished()
     {
+        boolean capture=paulscode.android.mupen64plusae.retro.GameCaptureService.started>0||paulscode.android.mupen64plusae.retro.AudioCaptureService.started>0;
+        if(paulscode.android.mupen64plusae.retro.AdBreakPolicy.mayOffer(retro64ActiveMs,true,capture,paulscode.android.mupen64plusae.retro.PremiumClient.active(this),paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)))
+            paulscode.android.mupen64plusae.retro.AdBreakLedger.offer(this);
+        retro64ActiveMs=0;
         finish();
     }
 
