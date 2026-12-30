@@ -13,13 +13,17 @@ for node in matches[0]:
         assert node.get(ns+"visibility")=="gone"
         assert node.get(ns+"layout_height") in ("48dp","50dp")
 gallery=(base/"GalleryActivity.java").read_text()
-assert "void retro64ShowHouse()" in gallery and "retro64HouseSlot" in gallery
-assert "retro64ClearBanner();retro64ClearHouse();" in gallery
+ads=(ROOT/"ads/java/paulscode/android/mupen64plusae/GalleryAdController.java").read_text()
+noads=(ROOT/"noads/java/paulscode/android/mupen64plusae/GalleryAdController.java").read_text()
+assert "void retro64ShowHouse()" in ads and "retro64HouseSlot" in ads
+assert "clearBanner();clearHouse();" in ads
+assert "retro64Ads.refresh()" in gallery and "clearBanner();clearHouse();" in noads
+assert "com.google.android.gms.ads" not in noads and "com.google.android.ump" not in noads
 assert "PremiumClient.watch(this,this::retro64RefreshEntitlement)" in gallery
-assert "PrivacyGate.canRequestGoogleAds(this)" in gallery
-assert gallery.index("!retro64AdsForeground||!retro64AdsAllowed()") < gallery.index("UserMessagingPlatform.getConsentInformation(this)")
-assert "info.canRequestAds()" in gallery and "retro64CanLoad(epoch,info)" in gallery
-assert "4638855525" not in gallery
+assert "PrivacyGate.canRequestGoogleAds(activity)" in ads
+assert ads.index("!retro64AdsForeground||!retro64AdsAllowed()") < ads.index("UserMessagingPlatform.getConsentInformation(activity)")
+assert "info.canRequestAds()" in ads and "retro64CanLoad(epoch,info)" in ads
+assert "4638855525" not in ads
 game=(base/"game/GameActivity.java").read_text()
 assert "PremiumClient.watch(this,this::retro64GameAds)" in game
 assert "AdBreakPolicy.mayOffer" in game

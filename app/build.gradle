@@ -11,6 +11,8 @@ def productionAds = project.findProperty("retro64ProductionAdsEnabled") == "true
 def testAds = project.findProperty("retro64TestAds") == "true"
 def mediationQa = project.findProperty("retro64MediationQa") == "true"
 def homebrewReviewed = project.findProperty("retro64HomebrewReviewed") == "true"
+def closedOffline = project.findProperty("retro64ClosedOffline") == "true"
+if (closedOffline && (!playDistribution || productionAds || testAds || mediationQa || project.findProperty("retro64FirebaseAnalytics") == "true")) throw new GradleException("Closed offline requires Play distribution and excludes all advertising and analytics SDKs")
 if (mediationQa && (!playPreflight || productionAds || testAds || playOfflineCandidate)) throw new GradleException("Mediation is dependency QA only, never live or sample ad serving")
 if (mediationQa && gradle.startParameter.taskNames.any { it.toLowerCase().matches(".*(assemble|bundle|package|install).*") }) throw new GradleException("Mediation QA cannot produce installable artifacts")
 // The official Firebase client config is supplied securely for a release build.
@@ -79,6 +81,7 @@ android {
             retro64AdMobApplicationId: testAds ? "ca-app-pub-3940256099942544~3347511713" : "ca-app-pub-2515537651988762~1115377633"
         ]
         buildConfigField "boolean", "RETRO64_PLAY_DISTRIBUTION", playDistribution.toString()
+        buildConfigField "boolean", "RETRO64_CLOSED_OFFLINE", closedOffline.toString()
         buildConfigField "boolean", "RETRO64_PRODUCTION_ADS_ENABLED", productionAds.toString()
         buildConfigField "boolean", "RETRO64_TEST_ADS", testAds.toString()
         buildConfigField "boolean", "RETRO64_MEDIATION_QA", mediationQa.toString()
@@ -91,16 +94,17 @@ android {
     sourceSets {
         main.java.srcDir(playDistribution ? 'src/play/java' : 'src/direct/java')
         main.java.srcDir(analyticsEnabled ? 'src/analytics/java' : 'src/noanalytics/java')
+        main.java.srcDir(closedOffline ? 'src/noads/java' : 'src/ads/java')
     }
     if (playDistribution) {
         // Overlay applies only to builds explicitly requested as Play.
         sourceSets {
             release {
-                manifest.srcFile 'src/play/AndroidManifest.xml'
+                manifest.srcFile(closedOffline ? 'src/playOffline/AndroidManifest.xml' : 'src/play/AndroidManifest.xml')
                 res.srcDir 'src/play/res'
             }
             debug {
-                manifest.srcFile 'src/play/AndroidManifest.xml'
+                manifest.srcFile(closedOffline ? 'src/playOffline/AndroidManifest.xml' : 'src/play/AndroidManifest.xml')
                 res.srcDir 'src/play/res'
             }
         }
@@ -187,8 +191,10 @@ dependencies {
         implementation 'com.google.android.play:age-signals:0.0.6'
     }
     implementation 'com.google.zxing:core:3.5.3'
-    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
-    implementation 'com.google.android.gms:play-services-ads:24.9.0'
+    if (!closedOffline) {
+        implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+        implementation 'com.google.android.gms:play-services-ads:24.9.0'
+    }
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation 'androidx.preference:preference:1.2.1'
     implementation 'androidx.tvprovider:tvprovider:1.1.0'

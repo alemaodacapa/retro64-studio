@@ -136,6 +136,7 @@ final class PlayPremium {
     }
 
     static void refresh(Activity activity, Runnable changed) {
+        if (BuildConfig.RETRO64_CLOSED_OFFLINE) return; // No Billing service query during this free closed test.
         if (PUBLIC_KEY.isEmpty()) return; // Unsigned preflight deliberately cannot sell.
         onMain(() -> {
             if (!alive(activity)) return;
@@ -147,6 +148,11 @@ final class PlayPremium {
     static void show(Activity activity, Runnable changed) {
         onMain(() -> {
             if (!alive(activity)) return;
+            if (BuildConfig.RETRO64_CLOSED_OFFLINE) {
+                new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+                    .setMessage("Esta edição de teste é gratuita e sem anúncios. A compra Premium e a restauração estão temporariamente indisponíveis. Todos os recursos do emulador continuam acessíveis.")
+                    .setPositiveButton("Fechar", null).show();return;
+            }
             if (PUBLIC_KEY.isEmpty()) {
                 new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
                         .setMessage("O pagamento pela Google Play estará disponível na versão oficial assinada.")

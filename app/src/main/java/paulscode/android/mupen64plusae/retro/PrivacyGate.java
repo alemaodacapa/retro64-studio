@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.widget.Toast;
+import paulscode.android.mupen64plusae.BuildConfig;
 
 /** Local, neutral age selection. No birthday, documents or age data sent to a server. */
 public final class PrivacyGate {
@@ -17,10 +18,10 @@ public final class PrivacyGate {
         return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE|Context.MODE_MULTI_PROCESS);
     }
     private static boolean adult(Context c){return PrivacyPolicy.adultAccess(prefs(c).getInt(AGE,UNKNOWN),PlayAgeSignals.required(),prefs(c).getBoolean(PLAY_ADULT,false));}
-    public static boolean canMeasure(Context c){return adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ANALYTICS,false));}
-    public static boolean canRequestGoogleAds(Context c){return adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ADS,false));}
+    public static boolean canMeasure(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ANALYTICS,false));}
+    public static boolean canRequestGoogleAds(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ADS,false));}
     // First-party promotion links do not track in-app. Do not show to minors or where age is undisclosed.
-    public static boolean showHouse(Context c){return adult(c);}
+    public static boolean showHouse(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c);}
     private static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
     private static void notifyChanged(Runnable changed){if(changed!=null)changed.run();}
     /** Called after the library UI is ready. The neutral third answer never blocks access. */
@@ -94,6 +95,7 @@ public final class PrivacyGate {
     }
     private static void askConsent(Activity a,Runnable changed){
         if(!alive(a))return;
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE){reconcileMeasurement(a);notifyChanged(changed);new AlertDialog.Builder(a).setTitle("Privacidade").setMessage("Esta edição de teste não contém SDKs de anúncios ou medição. Não há publicidade nem pagamento. Sua faixa etária e preferências ficam neste aparelho. Você pode jogar normalmente.").setPositiveButton("Continuar",null).show();return;}
         if(!adult(a)){
             save(a,false,false,changed);
             new AlertDialog.Builder(a).setTitle("Privacidade")
