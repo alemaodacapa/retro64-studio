@@ -9,7 +9,6 @@ pkg="br.com.hubplayer.retro64studio.networkaudit403"
 def adb(*args):
  return subprocess.check_output(["adb",*args],timeout=55,stderr=subprocess.DEVNULL).decode(errors="replace")
 def sh(*args):return adb("shell",*args)
-uid=re.search(r"userId=(\d+)",sh("dumpsys","package",pkg)).group(1)
 chain="RETROQA"
 families=["iptables","ip6tables"]
 labels=["TCP443","TCP80","TCP53","UDP443","UDP53","OTHER"]
@@ -17,6 +16,24 @@ report={"build":"v403 x86_64 Play preflight; real ads/test ads disabled; no publ
 def save():
  (out/"METADATA.json").write_text(json.dumps(report,ensure_ascii=False,indent=2))
 save()
+# The package manager's explicit UID listing is authoritative. Require the
+# exact package to appear exactly once, an application UID, and no other
+# package with that UID. Keep the UID and other package names in memory only.
+def identify_uid():
+ for command in [("cmd","package","list","packages","-U"),("pm","list","packages","-U")]:
+  try:
+   raw=sh(*command)
+   parsed=[(m.group(1),m.group(2)) for line in raw.splitlines() if (m:=re.fullmatch(r"package:(\S+)\s+uid:(\d+)\s*",line.strip()))]
+   matches=[v for k,v in parsed if k==pkg]
+   if len(matches)==1 and 10000<=int(matches[0])<100000 and sum(v==matches[0] for k,v in parsed)==1:
+    report["uid_identification"]={"verified":True,"method":"cmd package list packages -U" if command[0]=="cmd" else "pm list packages -U","unique_application_package":True}
+    save()
+    return matches[0]
+  except (subprocess.SubprocessError,ValueError):pass
+ report["uid_identification"]={"verified":False,"reason":"Exact unique application UID not proven; network remains disabled"}
+ save()
+ raise RuntimeError("Fail closed: exact application UID not proven")
+uid=identify_uid()
 # Fail closed before enabling internet. Counters never log addresses or payloads.
 for ipt in families:
  sh(ipt,"-N",chain)
@@ -25,6 +42,7 @@ for ipt in families:
  sh(ipt,"-A",chain,"-j","DROP")
  sh(ipt,"-I","OUTPUT","1","-m","owner","--uid-owner",uid,"-j",chain)
  sh(ipt,"-C","OUTPUT","-m","owner","--uid-owner",uid,"-j",chain)
+report["egress_guard_verified"]={"IPv4":True,"IPv6":True,"action":"DROP"};save()
 def zero():
  for ipt in families:sh(ipt,"-Z",chain)
 def sample(name,seconds=12):
