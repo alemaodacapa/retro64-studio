@@ -91,25 +91,54 @@ public class GameCaptureService extends Service {
             ar=new AudioRecord.Builder().setAudioFormat(format).setBufferSizeInBytes(Math.max(min*2,16384)).setAudioPlaybackCaptureConfig(capture).build();
             if(ar.getState()!=AudioRecord.STATE_INITIALIZED)throw new IOException("Áudio interno indisponível");
             ar.startRecording();
+            if(ar.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException("Captura interna não iniciou");
             display=projection.createVirtualDisplay("Retro64 Screen",w,h,dpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,surface,null,null);
             mux=new MediaMuxer(temp.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);started=SystemClock.elapsedRealtime();
             int vTrack=-1,aTrack=-1;boolean vEos=false,aEos=false, inputEos=false, videoSignaled=false;
             long sampleFrames=0, firstVideo=-1, deadline=Long.MAX_VALUE, lastV=-1,lastA=-1;
             ArrayList<Frame> pending=new ArrayList<>();MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+            // PCM16 stereo is two shorts (four bytes) per frame. Keep AudioRecord
+            // independent of the device's AAC codec input buffer implementation.
+            final short[] pcm=new short[2048];
+            int audioInputIndex=-1;
+            long lastPcmAt=SystemClock.elapsedRealtime();
             while(!(vEos&&aEos)){
-                if(!capturing&&deadline==Long.MAX_VALUE){deadline=SystemClock.elapsedRealtime()+5000; if(display!=null){display.release();display=null;}ar.stop();}
+                if(!capturing&&deadline==Long.MAX_VALUE){deadline=SystemClock.elapsedRealtime()+5000; if(display!=null){display.release();display=null;}if(ar.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)ar.stop();}
                 if(SystemClock.elapsedRealtime()>deadline)break;
                 if(!capturing&&!videoSignaled){vc.signalEndOfInputStream();videoSignaled=true;}
                 if(!inputEos){
-                    int index=ac.dequeueInputBuffer(0);
-                    if(index>=0){
-                        ByteBuffer input=ac.getInputBuffer(index);
+                    if(audioInputIndex<0)audioInputIndex=ac.dequeueInputBuffer(0);
+                    if(audioInputIndex>=0){
+                        ByteBuffer input=ac.getInputBuffer(audioInputIndex);
                         if(input==null)throw new IOException("Encoder AAC");
-                        input.clear();int got=0;
-                        if(capturing){got=ar.read(input,Math.min(input.remaining(),4096),AudioRecord.READ_NON_BLOCKING);if(got<0)throw new IOException("Falha de áudio interno: "+got);got=got/4*4;}
-                        long pts=sampleFrames*1000000L/sampleRate;
-                        ac.queueInputBuffer(index,0,got,pts,capturing?0:MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                        sampleFrames+=got/4;inputEos=!capturing;
+                        input.clear();
+                        if(capturing){
+                            int count=Math.min(input.remaining()/2,pcm.length)&~1;
+                            if(count<2)throw new IOException("Buffer AAC insuficiente para PCM estéreo");
+                            int got=ar.read(pcm,0,count,AudioRecord.READ_NON_BLOCKING);
+                            if(got<0){
+                                android.util.Log.e("Retro64Capture","AudioRecord.read: "+got
+                                        +" rate="+sampleRate+" requestedShorts="+count
+                                        +" state="+ar.getRecordingState());
+                                if(capturing)throw new IOException("Falha de áudio interno: "+got);
+                            }else if(got>0){
+                                if((got&1)!=0||got>count)throw new IOException("PCM estéreo desalinhado");
+                                input.order(java.nio.ByteOrder.nativeOrder()).asShortBuffer().put(pcm,0,got);
+                                ac.queueInputBuffer(audioInputIndex,0,got*2,sampleFrames*1000000L/sampleRate,0);
+                                sampleFrames+=got/2;
+                                audioInputIndex=-1;
+                                lastPcmAt=SystemClock.elapsedRealtime();
+                            }else if(SystemClock.elapsedRealtime()-lastPcmAt>5000){
+                                throw new IOException("Captura interna sem dados de áudio");
+                            }
+                        }
+                        // Zero samples are normal for a non-blocking read; retain
+                        // the dequeued input and drain video/audio outputs meanwhile.
+                        if(!capturing&&audioInputIndex>=0){
+                            ac.queueInputBuffer(audioInputIndex,0,0,sampleFrames*1000000L/sampleRate,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                            audioInputIndex=-1;
+                            inputEos=true;
+                        }
                     }
                 }
                 for(int k=0;k<2;k++){

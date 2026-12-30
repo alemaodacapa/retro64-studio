@@ -191,8 +191,14 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private final Runnable retro64Tick=new Runnable(){public void run(){
         View counter=findViewById(R.id.retro64GameCounter);if(counter==null)return;
         long v=paulscode.android.mupen64plusae.retro.GameCaptureService.started,a=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
-        ((android.widget.Button)findViewById(R.id.retro64GameVideo)).setText(v>0?"■ Vídeo":"● Vídeo");
-        ((android.widget.Button)findViewById(R.id.retro64GameAudio)).setText(a>0?"■ Áudio":"● Áudio");
+        android.widget.Button videoButton=findViewById(R.id.retro64GameVideo);
+        android.widget.Button audioButton=findViewById(R.id.retro64GameAudio);
+        boolean busy=retro64ProjectionPending || (BuildConfig.RETRO64_CLOSED_OFFLINE
+                && paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy());
+        videoButton.setText(v>0?"■ Parar":"● Vídeo");
+        audioButton.setText(a>0?"■ Parar":"● Áudio");
+        videoButton.setEnabled(v>0 || (a==0 && !busy));
+        audioButton.setEnabled(a>0 || (v==0 && !busy));
         long now=android.os.SystemClock.elapsedRealtime();
         boolean active=retro64Foreground&&!retro64EditingControls&&mDrawerLayout!=null&&!mDrawerLayout.isDrawerOpen(GravityCompat.START)&&retro64LastFrame>0&&now-retro64LastFrame<1500&&v==0&&a==0;
         retro64ActiveMs=paulscode.android.mupen64plusae.retro.AdBreakPolicy.accrue(retro64ActiveMs,retro64PreviousTick,now,retro64WasActive,active);
@@ -209,14 +215,29 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private void retro64StartCapture(int mode){
         if(android.os.Build.VERSION.SDK_INT<29){android.widget.Toast.makeText(this,"Captura interna exige Android 10+",0).show();return;}
         long video=paulscode.android.mupen64plusae.retro.GameCaptureService.started,audio=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
+        if(retro64ProjectionPending || retro64ClosedClosing)return;
         if(video>0||audio>0){
+            if((mode==1 && video==0)||(mode==2 && audio==0))return;
             if(video>0)startService(new Intent(this,paulscode.android.mupen64plusae.retro.GameCaptureService.class).setAction(paulscode.android.mupen64plusae.retro.GameCaptureService.STOP));
             if(audio>0)startService(new Intent(this,paulscode.android.mupen64plusae.retro.AudioCaptureService.class).setAction("STOP"));
             return;
         }
         if(BuildConfig.RETRO64_CLOSED_OFFLINE&&paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy())return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(mode==1?"Gravar vídeo do jogo?":"Gravar áudio do jogo?")
+                .setMessage("O Android vai pedir para compartilhar a tela. Escolha apenas o emulador para autorizar a captura. "
+                        + "Toque em Parar para salvar no celular. O arquivo só será enviado se você decidir compartilhá-lo.")
+                .setNegativeButton("Cancelar",null)
+                .setPositiveButton("Continuar",(dialog,which)->retro64ConfirmCapture(mode))
+                .show();
+    }
+    private void retro64ConfirmCapture(int mode){
+        if(isFinishing() || isDestroyed() || retro64ProjectionPending || retro64ClosedClosing)return;
+        if(paulscode.android.mupen64plusae.retro.GameCaptureService.started>0
+                || paulscode.android.mupen64plusae.retro.AudioCaptureService.started>0
+                || (BuildConfig.RETRO64_CLOSED_OFFLINE && paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()))return;
         retro64CaptureMode=mode;
-        retro64ProjectionPending=BuildConfig.RETRO64_CLOSED_OFFLINE;
+        retro64ProjectionPending=true;
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},RETRO64_AUDIO_PERMISSION);return;}
         retro64Projection();
     }
@@ -1060,6 +1081,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onSaveInstanceState( Bundle savedInstanceState )
     {
+        savedInstanceState.putBoolean("retro64_capture_pending",retro64ProjectionPending);
+        savedInstanceState.putInt("retro64_capture_mode",retro64CaptureMode);
         savedInstanceState.putBoolean(STATE_DRAWER_OPEN, mDrawerOpenState);
         savedInstanceState.putInt(STATE_CURRENT_FPS, currentFps);
 
