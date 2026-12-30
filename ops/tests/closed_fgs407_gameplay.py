@@ -474,39 +474,91 @@ finally:screen_end(rec)
 rec=screen_start("04-real-local-export")
 try:
  open_general_drawer()
- item=find(pattern="Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export",attempts=2)
+ assert "GalleryActivity" in trace("export drawer opened")
+ export_pattern=r"^(Import/Export Data|Importar/Exportar dados|Importação e exportação)\s*$"
+ item=find(pattern=export_pattern,attempts=2)
  if item is None:
-  tap(pattern=r"^(Tools|Ferramentas)\s*$")
-  item=scroll_find("Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export")
+  # Settings was expanded after the earlier FPS preference; collapse the
+  # visible header so Tools is no longer below the viewport.
+  settings=find(pattern=r"^(Settings|Configurações)\s*$",attempts=2)
+  display=find(pattern=r"^(Display|Tela|Exibição)\s*$",attempts=1)
+  if settings is not None and display is not None:
+   press(settings)
+  tools=find(pattern=r"^(Tools|Ferramentas)\s*$",attempts=2)
+  if tools is None:tools=scroll_find(r"^(Tools|Ferramentas)\s*$")
+  assert drawer_visible(),"Actual navigation drawer not visible"
+  press(tools)
+  item=scroll_find(export_pattern)
  press(item)
  assert "ImportExportActivity" in trace("real Import/Export tool opened")
  # Prepare empty destination before picker; no test file is created.
  sh("mkdir","-p","/sdcard/Documents/Retro64-QA")
- tap(pattern="Export Game Data|Exportar dados do jogo|Exportar dados",attempts=8)
+ assert not sh("find","/sdcard/Documents/Retro64-QA","-type","f").strip()
+ tap(pattern=r"^(Export Game Data|Exportar dados do jogo|Exportar dados)\s*$",attempts=8)
  # Destination chooser is a genuine user-selected folder in synthetic storage.
- n=find(pattern="Retro64-QA",own=False,attempts=2)
+ assert re.search(r"documentsui|DocumentsActivity",trace("SAF export picker opened"),re.I),"System document picker not resumed"
+ n=find(pattern=r"^Retro64-QA(?:\s|$)",own=False,attempts=2)
  if n is None:
-  d=find(pattern="^Documents|^Documentos",own=False,attempts=4)
-  if d is not None:press(d);n=find(pattern="Retro64-QA",own=False,attempts=4)
+  d=find(pattern=r"^Documents(?:\s|$)|^Documentos(?:\s|$)",own=False,attempts=4)
+  if d is not None:press(d);n=find(pattern=r"^Retro64-QA(?:\s|$)",own=False,attempts=4)
  if n is None:
   menu=find(pattern="Show roots|Open navigation drawer|Mostrar raízes|Abrir gaveta",own=False,attempts=2)
   if menu is not None:
-   press(menu);tap(pattern="Internal storage|Internal shared storage|Android SDK|Armazenamento interno|sdk_gphone|^Pixel",own=False,attempts=5)
-   tap(pattern="^Documents|^Documentos",own=False,attempts=5);n=find(pattern="Retro64-QA",own=False,attempts=5)
- press(n);tap(pattern="USE THIS FOLDER|USAR ESTA PASTA",own=False,attempts=6)
- tap(pattern=r"^(Allow|Permitir)\s*$",own=False,attempts=5,delay=.1)
- report["data_sync_foreground_observed"]=fg_service("CopyToSdService");save();trace("local export initiated")
- shade();time.sleep(.8)
- report["data_sync_notification_visible"]=find(pattern="Exporting Data|Exportando dados",own=False,attempts=1) is not None;save()
- collapse()
- deadline=time.time()+60
- listing=[]
- while time.time()<deadline:
-  listing=sh("find","/sdcard/Documents/Retro64-QA","-type","f").splitlines()
-  if listing and not fg_service("CopyToSdService"):break
-  time.sleep(2)
- assert len(listing)>0 and not fg_service("CopyToSdService"),"No completed actual exported file"
- report["actual_export_files"]=len(listing);save();trace("local export verified")
+   press(menu)
+   tap(pattern="Internal storage|Internal shared storage|Android SDK|Armazenamento interno|sdk_gphone|^Pixel",own=False,attempts=5)
+   tap(pattern=r"^Documents(?:\s|$)|^Documentos(?:\s|$)",own=False,attempts=5)
+   n=find(pattern=r"^Retro64-QA(?:\s|$)",own=False,attempts=5)
+ press(n)
+ assert find(pattern=r"^Retro64-QA(?:\s|$)",own=False,attempts=3) is not None,"Actual destination folder not visible"
+ tap(pattern="USE THIS FOLDER|USAR ESTA PASTA",own=False,attempts=6)
+ allow=find(pattern=r"^(Allow|Permitir)\s*$",own=False,attempts=5)
+ assert allow is not None,"SAF folder consent not visible"
+ assert re.search(r"documentsui|DocumentsActivity",trace("SAF folder consent shown"),re.I),"Not the system SAF folder consent"
+ # Observe the real service while consent returns; a small export might
+ # legitimately finish before the notification shade opens.
+ import threading
+ observations=[];sampling_done=threading.Event()
+ def sample_export():
+  while not sampling_done.is_set():
+   try:
+    block=service_record("CopyToSdService")
+    if block is not None and ("isForeground=true" in block or re.search(r"foregroundId=[1-9]\d*\b",block) is not None):
+     observations.append(True)
+     return
+   except subprocess.SubprocessError:pass
+   sampling_done.wait(.2)
+ sampler=threading.Thread(target=sample_export,daemon=True);sampler.start()
+ try:
+  press(allow,delay=.1)
+  shade();time.sleep(.8)
+  report["data_sync_notification_visible"]=find(pattern="Exporting Data|Exportando dados",own=False,attempts=1) is not None
+  collapse()
+  deadline=time.time()+60
+  listing=[]
+  while time.time()<deadline:
+   listing=sh("find","/sdcard/Documents/Retro64-QA","-type","f").splitlines()
+   if listing and not fg_service("CopyToSdService"):break
+   time.sleep(2)
+  assert len(listing)>0 and not fg_service("CopyToSdService"),"No completed actual exported file"
+  report["actual_export_files"]=len(listing)
+ finally:
+  sampling_done.set();sampler.join(5)
+  report["data_sync_foreground_observed"]=bool(observations);save()
+ # Verify that the exported checkpoint data itself is genuine, not merely
+ # a directory or unrelated file. No source content or personal data logged.
+ import shlex
+ markers=[p for p in listing if p.endswith(".complete")]
+ assert markers,"No actual exported checkpoint marker"
+ for marker in markers:
+  assert re.fullmatch(r"[A-Za-z0-9_./ (),+-]+",marker),"Unexpected synthetic exported marker path"
+  state=marker[:-len(".complete")]
+  signature=adb("shell",f"cat {shlex.quote(marker)}").strip()
+  size=adb("shell",f"stat -c %s {shlex.quote(state)}").strip()
+  digest=adb("shell",f"sha256sum {shlex.quote(state)}").split()[0]
+  assert int(size)>0 and signature==size+":"+digest,"Exported checkpoint bytes do not match marker"
+ report["actual_export_checkpoint_markers_verified"]=len(markers)
+ assert "ImportExportActivity" in trace("local export verified")
+ save()
 finally:screen_end(rec)
 assert "checkpoint failure:" not in adb("logcat","-d","-s","Retro64ClosedQA:I","*:S"),"Observed real checkpoint failure"
 report["complete"]=True;save()
