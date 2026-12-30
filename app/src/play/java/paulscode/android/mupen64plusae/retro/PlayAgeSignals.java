@@ -13,6 +13,30 @@ final class PlayAgeSignals {
     private PlayAgeSignals(){}
     static boolean required(){return true;}
     static void request(Activity a,java.util.function.Consumer<Boolean> result){
+        // Disposable QA fixture only: synthetic adult signal, never a Play age verification.
+        // The branch Gradle guard forbids releases and real receipt keys.
+        if(paulscode.android.mupen64plusae.BuildConfig.DEBUG
+                &&paulscode.android.mupen64plusae.BuildConfig.RETRO64_MONETIZATION_QA
+                &&a.getPackageName().endsWith(".consent409demoqa")){
+            new Thread(()->{
+                boolean reachable=false;
+                javax.net.ssl.HttpsURLConnection connection=null;
+                try{
+                    connection=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://developers.google.com/admob/android/test-ads").openConnection();
+                    connection.setRequestMethod("HEAD");connection.setConnectTimeout(15000);connection.setReadTimeout(15000);connection.setInstanceFollowRedirects(false);
+                    int code=connection.getResponseCode();
+                    reachable=code>=200&&code<400;
+                    android.util.Log.i("Retro64DemoQA","google_https_reachable="+reachable+" status="+code);
+                }catch(Exception unavailable){android.util.Log.i("Retro64DemoQA","google_https_reachable=false "+unavailable.getClass().getSimpleName());}
+                finally{if(connection!=null)connection.disconnect();}
+                boolean verifiedFixture=reachable;
+                a.runOnUiThread(()->{
+                    android.util.Log.i("Retro64DemoQA","synthetic_adult_fixture="+verifiedFixture+" NOT_PLAY_AGE_VERIFICATION");
+                    result.accept(verifiedFixture);
+                });
+            },"Retro64SyntheticDemoAge").start();
+            return;
+        }
         try{
             AgeSignalsManager manager=AgeSignalsManagerFactory.create(a.getApplicationContext());
             manager.requestAgeSignalsAccess(AgeSignalsAccessRequest.builder().setActivity(a).build())
