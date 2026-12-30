@@ -1,4 +1,4 @@
-name: Retro64 v407 closed Play FGS gameplay and capture gate
+name: Retro64 v407 unsigned AAB only - verified gameplay source
 on:
   push:
     branches: [play-closed-checkpoint-v407-20261230]
@@ -7,12 +7,34 @@ permissions:
   contents: read
 jobs:
   unsigned-candidate:
-    needs: privacy-ui
     if: github.ref_name == 'play-closed-checkpoint-v407-20261230'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirm exact source from completed gameplay evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          approved=78a70b5bb2c48c2348f85e245c81976def73dced
+          git cat-file -e "$approved^{commit}"
+          git merge-base --is-ancestor "$approved" HEAD
+          git diff --quiet "$approved" HEAD -- . ':!.github/workflows/play-closed-checkpoint-v407.yml' ':!ops/tests/check_closed_offline407.py'
+          test "$(git rev-parse "$approved:app")" = "$(git rev-parse HEAD:app)"
+          test "$(git rev-parse "$approved:build_common")" = "$(git rev-parse HEAD:build_common)"
+          mkdir -p dist-play
+          {
+            echo "Game QA: https://github.com/alemaodacapa/retro64-studio/actions/runs/52741977940 (privacy-ui 163237197184 success)"
+            echo "Evidence artifact: 18237248412 sha256:72ab2dc15a804a0d7634b569b19ce90677683e1515ff07671b5a78c400bd4144"
+            echo "ARM64 QA preview artifact: 18238720527 sha256:951814a65fb38bd416cf163f918f45fecf910dcb1181df84618fff4e3ec8a2c6"
+            echo "Approved source commit: $approved"
+            echo "Release validation commit: $(git rev-parse HEAD)"
+            echo "App tree: $(git rev-parse HEAD:app)"
+            echo "Common build tree: $(git rev-parse HEAD:build_common)"
+            echo "Only checker/workflow differ from the tested commit. App/manifest, Gradle dependencies, core, and user-facing source are identical before the already-tested ARM64 restriction."
+          } | tee dist-play/QA-SOURCE-PROVENANCE.txt
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -90,7 +112,7 @@ jobs:
           java -jar "$jar" validate --bundle="$aab" | tee dist-play/BUNDLE-VALIDATE.txt
           java -jar "$jar" dump manifest --bundle="$aab" --module=base > dist-play/MANIFEST.xml
           java -jar "$jar" dump config --bundle="$aab" > dist-play/BUNDLE-CONFIG.txt
-          python3 ops/tests/check_closed_offline407.py "$aab" dist-play/MANIFEST.xml
+          python3 ops/tests/check_closed_offline407.py "$aab" dist-play/MANIFEST.xml | tee dist-play/FULL-VALIDATION.txt
           grep -F 'PAGE_ALIGNMENT_16K' dist-play/BUNDLE-CONFIG.txt
           cp "$aab" dist-play/Retro64-Studio-v407-PLAY-OFFLINE-CANDIDATE-UNSIGNED.aab
           (cd dist-play && sha256sum *.aab > SHA256SUMS.txt)
@@ -101,210 +123,3 @@ jobs:
           path: dist-play/
           retention-days: 21
 
-  assemble-preview:
-    needs: privacy-ui
-    if: github.ref_name == 'play-closed-checkpoint-v407-20261230'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v4
-      - name: Install SDK and native tools
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-          sudo apt-get update
-          sudo apt-get install -y file gawk
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Restrict to ARM64
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re,subprocess
-          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
-              if not f or not Path(f).is_file(): continue
-              p=Path(f)
-              s=p.read_text()
-              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "arm64-v8a"',s)
-              if s!=t:p.write_text(t)
-          PY
-      - name: Compile safe standalone Play preview
-        shell: bash
-        run: |
-          set -euo pipefail
-          unset RETRO64_PLAY_BILLING_PUBLIC_KEY RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
-          test ! -f app/google-services.json
-          grep -F 'if (PUBLIC_KEY.isEmpty())' app/src/playBilling/java/paulscode/android/mupen64plusae/retro/PlayPremium.java
-          python3 ops/tests/check_premium_privacy.py
-          python3 ops/tests/check_friendly_cta.py
-          python3 ops/tests/check_romless_launch.py
-          python3 ops/tests/check_play_v401_network.py
-          # Source fixture must never be a startup or gameplay dependency.
-          if git grep -n -E 'm64p_test_rom\.v64|mupen64plus_test_rom_v64' -- '*.java' '*.kt' '*.[ch]' '*.cpp'; then
-            echo 'Test ROM must not be a packaged runtime dependency'; exit 1
-          fi
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PreviewSuffix=.offline407preview -Pretro64HomebrewReviewed=true -Pretro64ClosedOffline=true --stacktrace
-      - name: Verify signed preview APK and checksum
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
-          test -n "$apk"
-          final=dist/Retro64-Studio-v407-Secure-Play-Preview-ARM64.apk
-          cp "$apk" "$final"
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify --verbose --print-certs "$final" > dist/SIGNATURE.txt
-          "$tools/zipalign" -c -P 16 4 "$final"
-          "$tools/aapt" dump badging "$final" > dist/APK-INFO.txt
-          "$tools/aapt" dump permissions "$final" > dist/APK-PERMISSIONS.txt
-          grep -F "name='br.com.hubplayer.retro64studio.offline407preview'" dist/APK-INFO.txt
-          grep -F "versionCode='407'" dist/APK-INFO.txt
-          "$tools/aapt" dump xmltree "$final" AndroidManifest.xml > dist/MANIFEST.txt
-          if grep -E 'RetroAchievementsHostOverrideReceiver|NetplayPrefsActivity|RetroAchievementsPrefsActivity|\.netplay\.NetplayService' dist/MANIFEST.txt; then exit 1; fi
-          grep -F "application-debuggable" dist/APK-INFO.txt
-          grep -F "native-code: 'arm64-v8a'" dist/APK-INFO.txt
-          ! grep -F 'android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE' dist/APK-PERMISSIONS.txt
-          if grep -F 'android.permission.MANAGE_EXTERNAL_STORAGE' dist/APK-PERMISSIONS.txt; then exit 1; fi
-          python3 - <<'PY'
-          import zipfile,re
-          from pathlib import Path
-          configs=[p.read_text() for p in Path('app/build/generated').rglob('BuildConfig.java') if 'RETRO64_PLAY_DISTRIBUTION' in p.read_text()]
-          assert configs
-          for c in configs:
-              for name,value in [('RETRO64_PLAY_DISTRIBUTION','true'),('RETRO64_CLOSED_OFFLINE','true'),('RETRO64_PRODUCTION_ADS_ENABLED','false'),('RETRO64_TEST_ADS','false'),('RETRO64_MEDIATION_QA','false'),('RETRO64_HOMEBREW_REVIEWED','true')]:
-                  assert re.search(r'\b'+name+r'\s*=\s*'+value+r'\s*;',c), name
-              assert re.search(r'\bRETRO64_PLAY_BILLING_PUBLIC_KEY\s*=\s*""\s*;',c)
-          with zipfile.ZipFile(next(Path('dist').glob('*.apk'))) as z:
-              assert z.testzip() is None
-              assert not any(n.lower().endswith(('.z64','.n64','.v64')) for n in z.namelist()), 'No bundled Nintendo ROMs allowed'
-              # A missing demo ROM must not remove actual core startup data.
-              for required in ('Glide64mk2.ini','RiceVideoLinux.ini','font.ttf','gln64.conf','gln64rom.conf','mupen64plus.ini','mupencheat.default'):
-                  assert 'assets/mupen64plus_data/' + required in z.namelist(), 'Missing runtime asset: ' + required
-              assert {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')} == {'arm64-v8a'}
-          PY
-          ./gradlew :app:dependencies --configuration debugRuntimeClasspath -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64ClosedOffline=true -Pretro64PreviewSuffix=.offline407preview > dist/DEPENDENCIES.txt
-          python3 ops/tests/check_noads405.py dist/DEPENDENCIES.txt "$final" dist/MANIFEST.txt
-          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-          cp docs/PLAY-V407-CLOSED-OFFLINE.md dist/CHECKLIST-PT-BR.md
-          printf '%s\n' 'Private v407 phone preview only; no real billing, sample ads, or production ads; package ID is independent. Google Play Age Signals may not resolve in sideload; optional features remain off when uncertain. No ROMs included.' > dist/README.txt
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Retro64-v407-Secure-Play-Preview-ARM64
-          path: dist/
-          retention-days: 21
-
-  privacy-ui:
-    if: github.ref_name == 'play-closed-checkpoint-v407-20261230'
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@v4
-      - name: Check runner acceleration
-        run: |
-          set -euo pipefail
-          test -c /dev/kvm
-          sudo chmod a+rw /dev/kvm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v4
-      - name: Install SDK and native tools
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-          sudo apt-get update
-          sudo apt-get install -y file gawk ffmpeg
-          command -v ffprobe
-          ffprobe -version
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Validate closed checkpoint state transitions
-        run: |
-          mkdir -p /tmp/retro64-checkpoint-tests
-          javac -d /tmp/retro64-checkpoint-tests app/src/main/java/paulscode/android/mupen64plusae/retro/ClosedCheckpointState.java ops/tests/java/ClosedCheckpointStateTest.java
-          java -ea -cp /tmp/retro64-checkpoint-tests ClosedCheckpointStateTest
-      - name: Build isolated x86_64 Play-compatible debug preview; no live ads or payment
-        run: |
-          chmod +x gradlew
-          python3 - <<'PY'
-          from pathlib import Path
-          import re,subprocess
-          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
-              if f and Path(f).is_file():
-                  p=Path(f)
-                  s=p.read_text()
-                  t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "x86_64"',s)
-                  if s!=t: p.write_text(t)
-          PY
-          unset RETRO64_PLAY_BILLING_PUBLIC_KEY RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
-          test ! -f app/google-services.json
-          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PreviewSuffix=.offline407x86 -Pretro64HomebrewReviewed=true -Pretro64ClosedOffline=true --stacktrace
-          mkdir -p dist-demo
-          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
-          test -n "$apk"
-          cp "$apk" /tmp/retro64-demo.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging /tmp/retro64-demo.apk > dist-demo/APK-INFO.txt
-          grep -F "name='br.com.hubplayer.retro64studio.offline407x86'" dist-demo/APK-INFO.txt
-          grep -F "native-code: 'x86_64'" dist-demo/APK-INFO.txt
-          ! grep -F "android.permission.MANAGE_EXTERNAL_STORAGE" dist-demo/APK-INFO.txt
-          python3 - <<'PY'
-          import zipfile
-          with zipfile.ZipFile('/tmp/retro64-demo.apk') as z:
-              assert not any(n.lower().endswith(('.n64','.z64','.v64')) for n in z.namelist())
-          PY
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify /tmp/retro64-demo.apk
-      - name: Boot fresh disposable virtual phone
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
-          echo no | avdmanager create avd -n retro64_demo -k "system-images;android-34;google_apis;x86_64" --force
-          nohup "$ANDROID_HOME/emulator/emulator" -avd retro64_demo -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -noaudio -camera-back none -camera-front none -cores 2 -memory 3072 > /tmp/retro64-emulator.log 2>&1 &
-          timeout 360 adb wait-for-device
-          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
-          adb shell input keyevent 82
-          adb shell wm size 1080x1920
-          adb shell wm density 420
-          adb shell settings put system accelerometer_rotation 0
-          adb shell settings put system user_rotation 0
-          adb install /tmp/retro64-demo.apk
-          adb shell svc wifi disable
-          adb shell svc data disable
-          adb shell cmd connectivity airplane-mode enable
-          adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx '1'
-          adb shell pm grant br.com.hubplayer.retro64studio.offline407x86 android.permission.POST_NOTIFICATIONS
-          adb shell am start -W -n br.com.hubplayer.retro64studio.offline407x86/paulscode.android.mupen64plusae.SplashActivity
-      - name: Real user-action ROM import, gameplay, screen recording and checkpoint proof
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 2 https://raw.githubusercontent.com/meeq/SaveTest-N64/74235925e30d21f89e68151f554bdb577cdbcf37/savetest.z64 -o /tmp/SaveTest.z64
-          echo 'c09cb939ef802f788aaba0d09d3a8937e4989a9c9a165574d56f379c060c601a  /tmp/SaveTest.z64' | sha256sum -c
-          adb push /tmp/SaveTest.z64 /sdcard/Download/SaveTest.z64
-          python3 ops/tests/closed_fgs407_gameplay.py
-      - name: Preserve diagnostic output if available
-        if: always()
-        run: |
-          mkdir -p dist-demo
-          if test -f /tmp/retro64-emulator.log; then cp /tmp/retro64-emulator.log dist-demo/emulator-log.txt; fi
-          timeout 12 adb logcat -b crash -d > dist-demo/crash-log.txt || true
-          adb emu kill || true
-          (cd dist-demo && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 -r sha256sum > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v7
-        if: success()
-        with:
-          name: Retro64-v407-actual-FGS-gameplay-evidence
-          path: dist-demo/
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: Retro64-v407-gameplay-diagnostics-NOT-FOR-REVIEW
-          path: dist-demo/
-          retention-days: 7

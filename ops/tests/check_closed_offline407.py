@@ -17,9 +17,36 @@ assert "android.permission.MANAGE_EXTERNAL_STORAGE" not in permissions
 for perm in ("android.permission.READ_EXTERNAL_STORAGE","android.permission.WRITE_EXTERNAL_STORAGE"):
     if perm in permissions: assert int(permissions[perm].get(ANDROID+"maxSdkVersion","999"))<=29
 app=manifest.find("application")
+# bundletool serializes Android flag attributes as either names or integer
+# values. Only exact audited service names and exact bit patterns are legal.
+expected_services={
+    "paulscode.android.mupen64plusae.jni.CoreService":None,
+    "paulscode.android.mupen64plusae.task.SyncProgramsJobService":None,
+    "paulscode.android.mupen64plusae.retro.GameCaptureService":32,
+    "paulscode.android.mupen64plusae.retro.AudioCaptureService":32,
+    "paulscode.android.mupen64plusae.task.CacheRomInfoService":1,
+    "paulscode.android.mupen64plusae.task.ExtractTexturesService":1,
+    "paulscode.android.mupen64plusae.task.DeleteFilesService":1,
+    "paulscode.android.mupen64plusae.task.CopyToSdService":1,
+    "paulscode.android.mupen64plusae.task.CopyFromSdService":1,
+}
+def normalized_fgs(raw):
+    if raw is None:return None
+    if raw=="mediaProjection":return 32
+    if raw=="dataSync":return 1
+    assert re.fullmatch(r"(?:0[xX][0-9A-Fa-f]+|[0-9]+)",raw),("Unexpected FGS representation",raw)
+    return int(raw,16) if raw.lower().startswith("0x") else int(raw,10)
+actual_services={}
 for n in app.findall("service"):
-    if n.get(ANDROID+"name","").endswith((".CoreService",".SyncProgramsJobService")): assert not n.get(ANDROID+"foregroundServiceType"), n.get(ANDROID+"name")
-    else: assert n.get(ANDROID+"foregroundServiceType") in (None,"dataSync","mediaProjection"), n.get(ANDROID+"name")
+    name=n.get(ANDROID+"name")
+    raw=n.get(ANDROID+"foregroundServiceType")
+    assert name in expected_services and name not in actual_services,("Unexpected or duplicate service",name)
+    actual_services[name]=normalized_fgs(raw)
+    assert actual_services[name]==expected_services[name],(name,raw,actual_services[name],expected_services[name])
+assert actual_services==expected_services,("Missing service",sorted(set(expected_services)-set(actual_services)))
+print("Verified FGS service map (none, 0x1=dataSync, 0x20=mediaProjection):")
+for name,value in sorted(actual_services.items()):
+    print(name, "none" if value is None else hex(value))
 assert app.get(ANDROID+"debuggable","false")=="false"
 assert app.get(ANDROID+"requestLegacyExternalStorage")=="false"
 assert app.get(ANDROID+"usesCleartextTraffic")=="false"
