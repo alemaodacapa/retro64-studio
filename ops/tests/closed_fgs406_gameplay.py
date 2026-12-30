@@ -145,6 +145,25 @@ def expect_log(text,minimum=1,seconds=65,tag="Retro64ClosedQA:I"):
   time.sleep(2)
  trace("FAILED log gate: "+text)
  raise RuntimeError("Real runtime evidence absent: "+text)
+def log_pids(message):
+ logs=adb("logcat","-d","-v","threadtime","-s","Retro64ClosedQA:I","*:S")
+ return {int(m.group(1)) for m in re.finditer(r"(?m)^\d{2}-\d{2}\s+\S+\s+(\d+)\s+\d+\s+I\s+Retro64ClosedQA:\s+"+re.escape(message)+r"\s*$",logs)}
+def await_new_pid(message,exclude,seconds=90):
+ deadline=time.time()+seconds
+ while time.time()<deadline:
+  observed=log_pids(message)-exclude
+  if observed:
+   trace("new PID "+message+": "+str(sorted(observed)));return observed
+  time.sleep(2)
+ trace("FAILED distinct PID "+message)
+ raise RuntimeError("No distinct PID runtime marker: "+message)
+def await_checkpoint_from(pids,seconds=60):
+ deadline=time.time()+seconds
+ while time.time()<deadline:
+  if log_pids("checkpoint committed")&pids:
+   trace("checkpoint from restored process");return
+  time.sleep(2)
+ raise RuntimeError("Checkpoint from restored native process missing")
 def screen_start(label):
  path="/sdcard/"+label+".mp4"
  sh("rm","-f",path)
@@ -211,7 +230,9 @@ try:
  assert find(name="retro64GameVideo",attempts=6) is not None
  assert service_record("CoreService") is not None and not fg_service("CoreService"),"Core must be present and not foreground"
  trace("positive frame gate and video button visible")
- report["native_frames"]=True;report["core_not_foreground"]=True;save()
+ first_native_pids=log_pids("native frames confirmed")
+ assert first_native_pids,"Positive native marker has no process ID"
+ report["native_frames"]=True;report["core_not_foreground"]=True;report["first_native_pids"]=sorted(first_native_pids);save()
  tap(name="retro64GameVideo")
  for _ in range(12):
   if fg_service("GameCaptureService"):break
@@ -294,17 +315,48 @@ try:
  trace("Core stopped after committed checkpoint")
 finally:screen_end(rec)
 # Native reload from the same local ROM after actual background shutdown.
-launch();start_real_game();expect_log("native frames confirmed",minimum=2,seconds=90)
-report["reopened_native_session"]=True;save()
-sh("input","keyevent","HOME")
-expect_log("checkpoint committed",minimum=2,seconds=60)
-deadline=time.time()+30
-while time.time()<deadline and service_record("CoreService") is not None:time.sleep(1)
-assert service_record("CoreService") is None,"Reopened core remained running after checkpoint"
-trace("second session closed before export")
+# Android may restore the previous GameActivity itself; accept the real entrypoint
+# behavior rather than requiring a Gallery screen which is not necessarily shown.
+rec=screen_start("03-real-checkpoint-reopen-and-exit")
+try:
+ sh("am","start","-W","-n",pkg+"/paulscode.android.mupen64plusae.SplashActivity")
+ deadline=time.time()+50
+ while time.time()<deadline:
+  top=trace("reopen launcher result")
+  if "GameActivity" in top:break
+  if "GalleryActivity" in top and find(name="retro64Continue",attempts=1) is not None:
+   start_real_game();break
+  time.sleep(1)
+ else:raise RuntimeError("App did not resume Gallery or GameActivity")
+ second_pids=await_new_pid("native frames confirmed",first_native_pids,seconds=90)
+ assert "GameActivity" in trace("restored native frames") and service_record("CoreService") is not None
+ assert find(name="retro64GameVideo",attempts=5) is not None
+ report["reopened_native_session"]=True;report["second_native_pids"]=sorted(second_pids);save()
+ # Normal in-game exit UI, never force-stop or clear task/data.
+ exit_item=find(pattern=r"^(Exit|Sair)\s*$",attempts=1)
+ if exit_item is None:
+  sh("input","keyevent","BACK");time.sleep(1)
+  exit_item=find(pattern=r"^(Exit|Sair)\s*$",attempts=3)
+ dialog=find(pattern="Are you sure you want to stop playing|Você tem certeza que quer parar de jogar",attempts=1)
+ if dialog is None:
+  press(exit_item)
+  dialog=find(pattern="Are you sure you want to stop playing|Você tem certeza que quer parar de jogar",attempts=5)
+ assert dialog is not None,"Normal game-exit confirmation missing"
+ trace("exit confirmation shown")
+ tap(pattern=r"^OK\s*$")
+ await_checkpoint_from(second_pids)
+ deadline=time.time()+30
+ while time.time()<deadline and service_record("CoreService") is not None:time.sleep(1)
+ assert service_record("CoreService") is None,"Reopened core remained running after exit checkpoint"
+ report["reopened_exit_checkpoint"]=True;save();trace("normal game exit closed restored core")
+ # Gallery is the normal destination after Exit; launch via icon if Android shows Home.
+ top=trace("after normal game exit")
+ if "GalleryActivity" not in top:
+  launch()
+ assert "GalleryActivity" in trace("returned to library") and find(name="retro64Home") is not None
+finally:screen_end(rec)
 # Actual user-initiated local export, where UI permits; do not forge a path.
-launch()
-rec=screen_start("03-real-local-export")
+rec=screen_start("04-real-local-export")
 try:
  open_general_drawer()
  item=find(pattern="Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export",attempts=2)
