@@ -107,6 +107,29 @@ def choose_renderer():
   sh("input","keyevent","BACK");time.sleep(1.2)
   close_library_drawer()
  finally:screen_end(rec)
+def open_general_drawer():
+ close_library_drawer()
+ tap(name="retro64ThemeToggle")
+ tap(pattern="^Configurações")
+ assert drawer_visible(),"General navigation drawer did not appear"
+def enable_fps_overlay():
+ # Required real user setting: marker lives behind isFpsEnabled.
+ rec=screen_start("01c-real-framerate-setting")
+ try:
+  open_general_drawer()
+  item=find(pattern=r"^(Display|Tela|Exibição)\s*$",attempts=2)
+  if item is None:
+   tap(pattern=r"^(Settings|Configurações)\s*$")
+   item=scroll_find(r"^(Display|Tela|Exibição)\s*$")
+  press(item)
+  assert "DisplayPrefsActivity" in trace("display settings opened")
+  press(scroll_find(r"^(Framerate|Taxa de quadros)\s*$"))
+  press(scroll_find(r"^(Top left|Superior esquerdo|Canto superior esquerdo)\s*$"))
+  assert find(pattern=r"^(Top left|Superior esquerdo|Canto superior esquerdo)\s*$",attempts=5) is not None,"FPS setting summary not changed"
+  report["framerate_ui"]="Top left";save();trace("FPS overlay selected")
+  sh("input","keyevent","BACK");time.sleep(1.2)
+  close_library_drawer()
+ finally:screen_end(rec)
 def expect_log(text,minimum=1,seconds=65,tag="Retro64ClosedQA:I"):
  deadline=time.time()+seconds
  while time.time()<deadline:
@@ -166,6 +189,7 @@ try:
  report["rom_import_ui"]=True;save()
 finally:screen_end(rec)
 choose_renderer()
+enable_fps_overlay()
 # Clear only synthetic emulator logs so the next assertion is for launch, not settings UI.
 adb("logcat","-c")
 rec=screen_start("02-real-media-projection-and-foreground-stop")
@@ -176,15 +200,24 @@ try:
  expect_log("native frames confirmed",seconds=90)
  assert find(name="retro64GameVideo",attempts=6) is not None
  assert not fg_service("CoreService"),"Core must not be foreground"
+ trace("positive frame gate and video button visible")
  report["native_frames"]=True;report["core_not_foreground"]=True;save()
  tap(name="retro64GameVideo")
- for _ in range(8):
+ for _ in range(12):
+  if fg_service("GameCaptureService"):break
   n=find(pattern="While using the app|Durante o uso|Somente desta vez|Only this time",own=False,attempts=1)
   if n:press(n);continue
-  n=find(pattern="Entire screen|Tela inteira|Share entire screen",own=False,attempts=1)
-  if n:press(n);continue
-  n=find(pattern="^Start now|^Iniciar agora|^Start recording|^Compartilhar",own=False,attempts=1)
+  # Android 14+ may offer a region/app selector. Select whole screen if shown.
+  n=find(pattern=r"^(Share one app|Share a single app|Compartilhar um app|Um app)\s*$",own=False,attempts=1)
+  if n:
+   press(n)
+   entire=find(pattern=r"^(Entire screen|Tela inteira|Share entire screen)\s*$",own=False,attempts=2)
+   if entire:press(entire)
+   continue
+  n=find(pattern=r"^(Start now|Iniciar agora|Start recording|Start sharing|Share|Compartilhar|Iniciar)\s*$",own=False,attempts=1)
   if n:press(n);break
+  n=find(pattern=r"^(Entire screen|Tela inteira|Share entire screen)\s*$",own=False,attempts=1)
+  if n:press(n);continue
   time.sleep(1)
  deadline=time.time()+35
  while time.time()<deadline:
@@ -194,7 +227,11 @@ try:
  report["media_projection_foreground_observed"]=True;save();trace("MediaProjection foreground established")
  time.sleep(6)
  shade()
- stop=find(pattern="^Parar|^Stop$",own=False,attempts=4)
+ notice=find(pattern=r"Retro64\s*[·-]\s*gravando",own=False,attempts=3)
+ if notice is None:shade();notice=find(pattern=r"Retro64\s*[·-]\s*gravando",own=False,attempts=3)
+ assert notice is not None,"Actual Retro64 capture notification was not visible"
+ report["capture_notification_visible"]=True;save();trace("capture notification visible")
+ stop=find(pattern=r"^(Parar|Stop)\s*$",own=False,attempts=4)
  if stop:press(stop,delay=.1)
  else:
   collapse();tap(name="retro64GameVideo",delay=.1)
@@ -207,9 +244,9 @@ try:
   try:paths=sh("ls","/sdcard/Movies/Retro64").splitlines()
   except subprocess.CalledProcessError:pass
   paths=[x.strip() for x in paths if re.fullmatch(r"Retro64-[0-9-]+\.mp4",x.strip())]
-  if paths:break
+  if paths and not fg_service("GameCaptureService"):break
   time.sleep(2)
- if not paths:raise RuntimeError("No real MediaStore clip output")
+ if not paths or fg_service("GameCaptureService"):raise RuntimeError("Capture still foreground or no finalized MediaStore clip")
  actual=out/"app-created-silent-test-clip.mp4"
  adb("pull","/sdcard/Movies/Retro64/"+paths[-1],str(actual))
  result=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(actual)]))
@@ -227,12 +264,17 @@ sh("input","keyevent","HOME");time.sleep(8)
 launch()
 rec=screen_start("03-real-local-export")
 try:
- tap(name="retro64ThemeToggle");tap(pattern="^Configurações")
- item=find(pattern="Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export",attempts=5)
- if item is None:raise RuntimeError("Import/Export menu not reliably reached")
- press(item);tap(pattern="Export Game Data|Exportar dados do jogo|Exportar dados",attempts=8)
- # Destination chooser is a genuine user-selected folder in synthetic storage.
+ open_general_drawer()
+ item=find(pattern="Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export",attempts=2)
+ if item is None:
+  tap(pattern=r"^(Tools|Ferramentas)\s*$")
+  item=scroll_find("Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export")
+ press(item)
+ assert "ImportExportActivity" in trace("real Import/Export tool opened")
+ # Prepare empty destination before picker; no test file is created.
  sh("mkdir","-p","/sdcard/Documents/Retro64-QA")
+ tap(pattern="Export Game Data|Exportar dados do jogo|Exportar dados",attempts=8)
+ # Destination chooser is a genuine user-selected folder in synthetic storage.
  n=find(pattern="Retro64-QA",own=False,attempts=2)
  if not n:
   d=find(pattern="^Documents|^Documentos",own=False,attempts=4)
@@ -240,14 +282,21 @@ try:
  if not n:
   menu=find(pattern="Show roots|Open navigation drawer|Mostrar raízes|Abrir gaveta",own=False,attempts=2)
   if menu:
-   press(menu);tap(pattern="Internal storage|Android SDK|Armazenamento interno",own=False,attempts=5)
+   press(menu);tap(pattern="Internal storage|Internal shared storage|Android SDK|Armazenamento interno|sdk_gphone|^Pixel",own=False,attempts=5)
    tap(pattern="^Documents|^Documentos",own=False,attempts=5);n=find(pattern="Retro64-QA",own=False,attempts=5)
  press(n);tap(pattern="USE THIS FOLDER|USAR ESTA PASTA",own=False,attempts=6)
- tap(pattern="^Allow|^Permitir",own=False,attempts=5,delay=.2)
- shade();time.sleep(.8);collapse()
- time.sleep(5)
- listing=sh("find","/sdcard/Documents/Retro64-QA","-type","f").splitlines()
- assert len(listing)>0,"No actual exported file"
+ tap(pattern=r"^(Allow|Permitir)\s*$",own=False,attempts=5,delay=.1)
+ report["data_sync_foreground_observed"]=fg_service("CopyToSdService");save();trace("local export initiated")
+ shade();time.sleep(.8)
+ report["data_sync_notification_visible"]=find(pattern="Exporting Data|Exportando dados",own=False,attempts=1) is not None;save()
+ collapse()
+ deadline=time.time()+60
+ listing=[]
+ while time.time()<deadline:
+  listing=sh("find","/sdcard/Documents/Retro64-QA","-type","f").splitlines()
+  if listing and not fg_service("CopyToSdService"):break
+  time.sleep(2)
+ assert len(listing)>0 and not fg_service("CopyToSdService"),"No completed actual exported file"
  report["actual_export_files"]=len(listing);save();trace("local export verified")
 finally:screen_end(rec)
 report["complete"]=True;save()
