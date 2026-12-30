@@ -289,8 +289,10 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         if(timedOut){mSaveUnavailable=true;Log.w(TAG,"Save timeout; keeping earlier complete checkpoints");}
         if(success&&operation.checkpoint!=null){
             try{
-                if(paulscode.android.mupen64plusae.retro.AutoSaveFiles.markComplete(new File(operation.checkpoint)))
+                if(paulscode.android.mupen64plusae.retro.AutoSaveFiles.markComplete(new File(operation.checkpoint))){
                     mGameDataManager.clearOldest();
+                    if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE)Log.i("Retro64ClosedQA","checkpoint committed");
+                }
             }catch(IOException e){Log.w(TAG,"Could not commit checkpoint",e);}
         }
         if(mExitAfterSave){
@@ -947,6 +949,8 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
     private void updateNotification()
     {
+        // Closed Play gameplay is visible-only; no inappropriate connected-device FGS.
+        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE)return;
         //Show the notification
 
         //Intent for resuming game
@@ -1112,6 +1116,9 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
     public void forceExit()
     {
+        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE&&paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()){
+            paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.drainThen(this::forceExit);return;
+        }
         exitGracefully();
         android.os.Process.killProcess(android.os.Process.myPid());
     }
@@ -1124,7 +1131,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         }
 
         //Stop the service
-        stopForeground(STOP_FOREGROUND_REMOVE);
+        if(!paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE)stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 

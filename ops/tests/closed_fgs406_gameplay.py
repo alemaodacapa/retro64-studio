@@ -1,0 +1,169 @@
+"""Actual Play closed x86 QA with a pinned silent public-domain ROM.
+Unedited Android screenrecord captures only synthetic UI; no account/ads/network.
+Release jobs require real native frames, actual capture output and checkpoint.
+"""
+import subprocess,time,re,xml.etree.ElementTree as ET,os,signal,json
+from pathlib import Path
+out=Path("dist-demo");out.mkdir(exist_ok=True)
+pkg="br.com.hubplayer.retro64studio.offline406x86"
+report={"rom":"SaveTest-N64 by Christopher Bonhage, Unlicense, verified author commit 74235925e30d21f89e68151f554bdb577cdbcf37","test_mode":"synthetic Android x86, airplane mode, no account; video evidence genuine raw screenrecord"}
+def save(): (out/"FGS-QA.json").write_text(json.dumps(report,indent=2))
+save()
+def adb(*a,timeout=50):return subprocess.check_output(["adb",*a],timeout=timeout).decode(errors="replace")
+def sh(*a,timeout=50):return adb("shell",*a,timeout=timeout)
+def ui():
+ sh("uiautomator","dump","/sdcard/retroqa.xml")
+ return ET.fromstring(adb("exec-out","cat","/sdcard/retroqa.xml"))
+def find(name=None,pattern=None,own=True,attempts=10):
+ for _ in range(attempts):
+  try:
+   for n in ui().iter("node"):
+    if own and n.get("package")!=pkg:continue
+    if n.get("enabled")!="true":continue
+    if name and n.get("resource-id","").endswith("/"+name):return n
+    if pattern and re.search(pattern,n.get("text","")+" "+n.get("content-desc",""),re.I):return n
+  except (ET.ParseError,subprocess.SubprocessError):pass
+  time.sleep(1)
+ return None
+def press(n,delay=1):
+ if n is None:raise RuntimeError("Expected UI target unavailable")
+ b=list(map(int,re.findall(r"\d+",n.get("bounds",""))));assert len(b)==4
+ sh("input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2));time.sleep(delay)
+def tap(name=None,pattern=None,own=True,attempts=10,delay=1):press(find(name,pattern,own,attempts),delay)
+def expect_log(text,minimum=1,seconds=65):
+ deadline=time.time()+seconds
+ while time.time()<deadline:
+  logs=adb("logcat","-d","-s","Retro64ClosedQA:I","*:S")
+  if logs.count(text)>=minimum:return
+  time.sleep(2)
+ raise RuntimeError("Real runtime evidence absent: "+text)
+def screen_start(label):
+ path="/sdcard/"+label+".mp4"
+ sh("rm","-f",path)
+ p=subprocess.Popen(["adb","shell","screenrecord","--time-limit","180","--bit-rate","4000000",path],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+ time.sleep(1)
+ return p,path,label
+def screen_end(rec):
+ p,path,label=rec
+ try:sh("pkill","-INT","screenrecord")
+ except subprocess.CalledProcessError:pass
+ try:p.wait(timeout=15)
+ except subprocess.TimeoutExpired:p.terminate();p.wait(timeout=5)
+ adb("pull",path,str(out/(label+".mp4")))
+ assert (out/(label+".mp4")).stat().st_size>1024
+ return
+def shade():
+ sh("cmd","statusbar","expand-notifications");time.sleep(1.3)
+def collapse():
+ sh("cmd","statusbar","collapse");time.sleep(.4)
+def services():
+ return sh("dumpsys","activity","services",pkg)
+def fg_service(name):
+ st=services();blocks=re.split(r'(?=\n\s*\* ServiceRecord\{)',st)
+ for b in blocks:
+  if ("."+name in b.split("\n")[1] if len(b.split("\n"))>1 else False) or (name in b[:250]):
+   if "isForeground=true" in b or re.search(r"foregroundId=[1-9]\d*\b",b):return True
+ return False
+def launch():
+ sh("am","start","-W","-n",pkg+"/paulscode.android.mupen64plusae.SplashActivity")
+ assert find(name="retro64Home") is not None
+# Initial local privacy dialog, actual UI.
+tap(pattern="^Prefiro não informar")
+tap(pattern="^Continuar")
+assert find(name="retro64Home") is not None
+report["privacy_initial"]=True;save()
+rec=screen_start("01-real-local-rom-import")
+try:
+ tap(name="retro64Add")
+ tap(name="buttonFilePicker")
+ rom=find(pattern="SaveTest\\.z64",own=False,attempts=3)
+ if rom is None:
+  menu=find(pattern="Show roots|Open navigation drawer|Mostrar raízes|Abrir gaveta",own=False,attempts=3)
+  if menu:press(menu);tap(pattern="^Downloads|^Transferências",own=False,attempts=5)
+  rom=find(pattern="SaveTest\\.z64",own=False,attempts=8)
+ press(rom,delay=0.15)
+ try:shade();time.sleep(.8);collapse()
+ except subprocess.SubprocessError:pass
+ assert find(name="retro64Continue",attempts=15) is not None
+ report["rom_import_ui"]=True;save()
+finally:screen_end(rec)
+rec=screen_start("02-real-media-projection-and-foreground-stop")
+try:
+ tap(name="retro64Continue")
+ expect_log("native frames confirmed",seconds=90)
+ assert find(name="retro64GameVideo",attempts=6) is not None
+ assert not fg_service("CoreService"),"Core must not be foreground"
+ report["native_frames"]=True;report["core_not_foreground"]=True;save()
+ tap(name="retro64GameVideo")
+ for _ in range(8):
+  n=find(pattern="While using the app|Durante o uso|Somente desta vez|Only this time",own=False,attempts=1)
+  if n:press(n);continue
+  n=find(pattern="Entire screen|Tela inteira|Share entire screen",own=False,attempts=1)
+  if n:press(n);continue
+  n=find(pattern="^Start now|^Iniciar agora|^Start recording|^Compartilhar",own=False,attempts=1)
+  if n:press(n);break
+  time.sleep(1)
+ deadline=time.time()+35
+ while time.time()<deadline:
+  if fg_service("GameCaptureService") and find(name="retro64GameVideo",attempts=1) is not None:break
+  time.sleep(2)
+ else:raise RuntimeError("Actual MediaProjection FGS not observed")
+ report["media_projection_foreground_observed"]=True;save()
+ time.sleep(6)
+ shade()
+ stop=find(pattern="^Parar|^Stop$",own=False,attempts=4)
+ if stop:press(stop,delay=.1)
+ else:
+  collapse();tap(name="retro64GameVideo",delay=.1)
+ collapse()
+ # Background immediately after requesting stop, before finalization if still pending.
+ sh("input","keyevent","HOME")
+ deadline=time.time()+80
+ paths=[]
+ while time.time()<deadline:
+  try:paths=sh("ls","/sdcard/Movies/Retro64").splitlines()
+  except subprocess.CalledProcessError:pass
+  paths=[x.strip() for x in paths if re.fullmatch(r"Retro64-[0-9-]+\.mp4",x.strip())]
+  if paths:break
+  time.sleep(2)
+ if not paths:raise RuntimeError("No real MediaStore clip output")
+ actual=out/"app-created-silent-test-clip.mp4"
+ adb("pull","/sdcard/Movies/Retro64/"+paths[-1],str(actual))
+ result=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(actual)]))
+ assert float(result["format"]["duration"])>=1.0 and {s["codec_type"] for s in result["streams"]}>={"video","audio"}, "Capture output invalid"
+ report["actual_app_clip"]={"valid":True,"duration_seconds":float(result["format"]["duration"]),"tracks":["video","audio"]};save()
+ expect_log("checkpoint committed",seconds=60)
+ report["background_checkpoint"]=True;save()
+finally:screen_end(rec)
+# Native reload from the same local ROM after actual background shutdown.
+launch();tap(name="retro64Continue");expect_log("native frames confirmed",minimum=2,seconds=90)
+report["reopened_native_session"]=True;save()
+sh("input","keyevent","HOME");time.sleep(8)
+# Actual user-initiated local export, where UI permits; do not forge a path.
+launch()
+rec=screen_start("03-real-local-export")
+try:
+ tap(name="retro64ThemeToggle");tap(pattern="^Configurações")
+ item=find(pattern="Import/Export Data|Importar/Exportar|Importação e exportação|Import/Export",attempts=5)
+ if item is None:raise RuntimeError("Import/Export menu not reliably reached")
+ press(item);tap(pattern="Export Game Data|Exportar dados do jogo|Exportar dados",attempts=8)
+ # Destination chooser is a genuine user-selected folder in synthetic storage.
+ sh("mkdir","-p","/sdcard/Documents/Retro64-QA")
+ n=find(pattern="Retro64-QA",own=False,attempts=2)
+ if not n:
+  d=find(pattern="^Documents|^Documentos",own=False,attempts=4)
+  if d:press(d);n=find(pattern="Retro64-QA",own=False,attempts=4)
+ if not n:
+  menu=find(pattern="Show roots|Open navigation drawer|Mostrar raízes|Abrir gaveta",own=False,attempts=2)
+  if menu:
+   press(menu);tap(pattern="Internal storage|Android SDK|Armazenamento interno",own=False,attempts=5)
+   tap(pattern="^Documents|^Documentos",own=False,attempts=5);n=find(pattern="Retro64-QA",own=False,attempts=5)
+ press(n);tap(pattern="USE THIS FOLDER|USAR ESTA PASTA",own=False,attempts=6)
+ tap(pattern="^Allow|^Permitir",own=False,attempts=5,delay=.2)
+ shade();time.sleep(.8);collapse()
+ time.sleep(5)
+ listing=sh("find","/sdcard/Documents/Retro64-QA","-type","f").splitlines()
+ assert len(listing)>0,"No actual exported file"
+ report["actual_export_files"]=len(listing);save()
+finally:screen_end(rec)
+report["complete"]=True;save()

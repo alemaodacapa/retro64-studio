@@ -15,6 +15,7 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import paulscode.android.mupen64plusae.BuildConfig;
 
 /** Records the screen and ONLY this app's playback. No microphone/camera source. */
 public class GameCaptureService extends Service {
@@ -30,7 +31,11 @@ public class GameCaptureService extends Service {
         if(intent==null)return START_NOT_STICKY;
         if(STOP.equals(intent.getAction())){capturing=false;if(worker==null)stopSelf();return START_NOT_STICKY;}
         if(capturing||worker!=null)return START_NOT_STICKY;
-        if(Build.VERSION.SDK_INT<29){notifyUser("Gravação de áudio interno exige Android 10 ou superior.");stopSelf();return START_NOT_STICKY;}
+        if(Build.VERSION.SDK_INT<29){notifyUser("Gravação de áudio interno exige Android 10 ou superior.");stopSelf();if(BuildConfig.RETRO64_CLOSED_OFFLINE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);return START_NOT_STICKY;}
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE&&!ClosedCaptureDrain.begin(ClosedCaptureDrain.VIDEO,()->capturing=false)){
+            stopSelf();ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);return START_NOT_STICKY;
+        }
+        try{
         NotificationManager nm=getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("retro64_capture","Captura de jogo",NotificationManager.IMPORTANCE_LOW));
         Intent stop=new Intent(this,GameCaptureService.class).setAction(STOP);
@@ -38,8 +43,7 @@ public class GameCaptureService extends Service {
         Notification notif=new Notification.Builder(this,"retro64_capture").setContentTitle("Retro64 · gravando").setContentText("Vídeo e áudio interno. Toque em Parar ao terminar.").setSmallIcon(android.R.drawable.presence_video_online).setOngoing(true).addAction(new Notification.Action.Builder(null,"Parar",stopAction).build()).build();
         if(Build.VERSION.SDK_INT>=29)startForeground(NOTIF,notif,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);else startForeground(NOTIF,notif);
         Intent data=intent.getParcelableExtra("data");
-        if(data==null){stopSelf();return START_NOT_STICKY;}
-        try{
+        if(data==null)throw new IOException("Autorização ausente");
             MediaProjectionManager manager=getSystemService(MediaProjectionManager.class);
             projection=manager.getMediaProjection(intent.getIntExtra("result",Activity.RESULT_CANCELED),data);
             if(projection==null)throw new IOException("Captura não autorizada");
@@ -49,7 +53,7 @@ public class GameCaptureService extends Service {
             capturing=true;
             worker=new Thread(()->record(width,height,density),"Retro64-Capture");
             worker.start();
-        }catch(Exception e){notifyUser("Não foi possível iniciar a captura: "+e.getClass().getSimpleName());stopSelf();}
+        }catch(Exception e){notifyUser("Não foi possível iniciar a captura: "+e.getClass().getSimpleName());capturing=false;worker=null;if(projection!=null){try{projection.stop();}catch(Exception ignored){}projection=null;}stopSelf();if(BuildConfig.RETRO64_CLOSED_OFFLINE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);}
         return START_NOT_STICKY;
     }
     private void notifyUser(String text){main.post(()->Toast.makeText(getApplicationContext(),text,Toast.LENGTH_LONG).show());}
@@ -153,7 +157,7 @@ public class GameCaptureService extends Service {
             if(mux!=null){try{if(muxStarted)mux.stop();}catch(Exception ignored){}mux.release();}
             if(projection!=null){try{projection.stop();}catch(Exception ignored){}projection=null;}
             temp.delete();
-            capturing=false;started=0;main.post(()->{worker=null;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();});
+            capturing=false;started=0;main.post(()->{worker=null;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();if(BuildConfig.RETRO64_CLOSED_OFFLINE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);});
         }
     }
     private void save(File f)throws IOException{
