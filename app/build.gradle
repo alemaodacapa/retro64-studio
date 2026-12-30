@@ -51,7 +51,7 @@ if (playDistribution && !playPreflight && !playOfflineCandidate) {
     }
 }
 // Both normal Play release and explicitly offline candidates require a genuine public verification key.
-if (playDistribution && !playPreflight) {
+if (playDistribution && !playPreflight && !closedOffline) {
     try {
         def keyBytes = java.util.Base64.decoder.decode(playBillingPublicKey)
         def rsaKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(keyBytes))
@@ -86,13 +86,14 @@ android {
         buildConfigField "boolean", "RETRO64_TEST_ADS", testAds.toString()
         buildConfigField "boolean", "RETRO64_MEDIATION_QA", mediationQa.toString()
         buildConfigField "boolean", "RETRO64_HOMEBREW_REVIEWED", homebrewReviewed.toString()
-        buildConfigField "String", "RETRO64_PLAY_BILLING_PUBLIC_KEY", '"' + (playDistribution ? playBillingPublicKey : '') + '"'
+        buildConfigField "String", "RETRO64_PLAY_BILLING_PUBLIC_KEY", '"' + (playDistribution && !closedOffline ? playBillingPublicKey : '') + '"'
         ndk {
             abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
         }
     }
     sourceSets {
         main.java.srcDir(playDistribution ? 'src/play/java' : 'src/direct/java')
+        if (playDistribution) main.java.srcDir(closedOffline ? 'src/playNoBilling/java' : 'src/playBilling/java')
         main.java.srcDir(analyticsEnabled ? 'src/analytics/java' : 'src/noanalytics/java')
         main.java.srcDir(closedOffline ? 'src/noads/java' : 'src/ads/java')
     }
@@ -187,7 +188,7 @@ dependencies {
     }
     if (analyticsEnabled) implementation 'com.google.firebase:firebase-analytics:24.0.0'
     if (playDistribution) {
-        implementation 'com.android.billingclient:billing:8.3.0'
+        if (!closedOffline) implementation 'com.android.billingclient:billing:8.3.0'
         implementation 'com.google.android.play:age-signals:0.0.6'
     }
     implementation 'com.google.zxing:core:3.5.3'
