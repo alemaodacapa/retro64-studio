@@ -18,8 +18,9 @@ public final class PrivacyGate {
         return context.getSharedPreferences(PREFS,Context.MODE_PRIVATE|Context.MODE_MULTI_PROCESS);
     }
     private static boolean adult(Context c){return PrivacyPolicy.adultAccess(prefs(c).getInt(AGE,UNKNOWN),PlayAgeSignals.required(),prefs(c).getBoolean(PLAY_ADULT,false));}
-    public static boolean canMeasure(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ANALYTICS,false));}
+    public static boolean canMeasure(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&BuildConfig.RETRO64_ANALYTICS_ENABLED&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ANALYTICS,false));}
     public static boolean canRequestGoogleAds(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ADS,false));}
+    public static boolean canAccessPurchases(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c);}
     // First-party promotion links do not track in-app. Do not show to minors or where age is undisclosed.
     public static boolean showHouse(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c);}
     private static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
@@ -88,7 +89,7 @@ public final class PrivacyGate {
     }
     private static void save(Activity a,boolean analytics,boolean googleAds,Runnable changed){
         boolean enabled=adult(a);
-        boolean success=prefs(a).edit().putBoolean(ANALYTICS,enabled&&analytics)
+        boolean success=prefs(a).edit().putBoolean(ANALYTICS,enabled&&analytics&&BuildConfig.RETRO64_ANALYTICS_ENABLED)
             .putBoolean(ADS,enabled&&googleAds).putBoolean(DECIDED,enabled).commit();
         if(!success)Toast.makeText(a,"Não foi possível salvar a preferência.",Toast.LENGTH_LONG).show();
         reconcileMeasurement(a);notifyChanged(changed);
@@ -102,6 +103,14 @@ public final class PrivacyGate {
                 .setMessage("Medição de uso, anúncios do Google e promoções de sites permanecem desativados. Você pode jogar normalmente. Se a faixa de idade não estiver disponível, consulte novamente nas configurações. Menores devem pedir orientação ao responsável.")
                 .setPositiveButton("Continuar",null).show();
             return;
+        }
+        if(!BuildConfig.RETRO64_ANALYTICS_ENABLED){
+            new AlertDialog.Builder(a).setTitle("Publicidade opcional")
+                .setMessage((BuildConfig.RETRO64_MONETIZATION_QA?"Nesta versão QA, são usados somente anúncios demonstrativos do Google, sem publicidade real. ":"")
+                    +"A medição pelo Analytics está desativada. Se aceitar, o AdMob pode consultar opções de privacidade e solicitar anúncios; promoções próprias aparecem somente ao voltar à biblioteca após jogar. Pode recusar e continuar jogando, e rever sua escolha nas configurações. O Premium verificado remove todos os anúncios.")
+                .setPositiveButton("Aceitar anúncios",(d,w)->save(a,false,true,changed))
+                .setNegativeButton("Recusar anúncios",(d,w)->save(a,false,false,changed))
+                .setOnCancelListener(d->save(a,false,false,changed)).show();return;
         }
         new AlertDialog.Builder(a).setTitle("Sua escolha de privacidade")
             .setMessage("Medição opcional: permite estatísticas de uso e informações técnicas ao Google Analytics. Anúncios do Google: permite solicitar anúncios ao AdMob; o Google pode exibir uma etapa adicional de consentimento e opções de privacidade. Não enviamos nomes de ROMs, gravações ou dados de compra ao Analytics. Promoções dos nossos sites também dependem da sua opção de anúncios e aparecem somente ao voltar à biblioteca após jogar. Você pode recusar e continuar jogando. Altere ou revogue sua escolha nas configurações.")

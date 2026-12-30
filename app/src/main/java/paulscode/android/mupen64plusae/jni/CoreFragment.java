@@ -263,7 +263,7 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
             e.printStackTrace();
         }
 
-        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE){
+        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE){
             final DataViewModel vm=mViewModel;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
                 if(vm.mClosedAppContext!=null&&vm.mServiceConnection!=null)try{vm.mClosedAppContext.unbindService(vm.mServiceConnection);}catch(IllegalArgumentException ignored){}
@@ -460,7 +460,7 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
         params.setVideoRenderHeight(mViewModel.mVideoRenderHeight);
         params.setUsingNetplay(mViewModel.mUsingNetplay);
 
-        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE)mViewModel.mClosedAppContext=activity.getApplicationContext();
+        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE)mViewModel.mClosedAppContext=activity.getApplicationContext();
         ActivityHelper.startCoreService(activity.getApplicationContext(), mViewModel.mServiceConnection, params);
     }
 

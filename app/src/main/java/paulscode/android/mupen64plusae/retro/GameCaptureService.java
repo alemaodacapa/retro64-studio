@@ -31,8 +31,8 @@ public class GameCaptureService extends Service {
         if(intent==null)return START_NOT_STICKY;
         if(STOP.equals(intent.getAction())){capturing=false;if(worker==null)stopSelf();return START_NOT_STICKY;}
         if(capturing||worker!=null)return START_NOT_STICKY;
-        if(Build.VERSION.SDK_INT<29){notifyUser("Gravação de áudio interno exige Android 10 ou superior.");stopSelf();if(BuildConfig.RETRO64_CLOSED_OFFLINE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);return START_NOT_STICKY;}
-        if(BuildConfig.RETRO64_CLOSED_OFFLINE&&!ClosedCaptureDrain.begin(ClosedCaptureDrain.VIDEO,()->capturing=false)){
+        if(Build.VERSION.SDK_INT<29){notifyUser("Gravação de áudio interno exige Android 10 ou superior.");stopSelf();if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);return START_NOT_STICKY;}
+        if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE&&!ClosedCaptureDrain.begin(ClosedCaptureDrain.VIDEO,()->capturing=false)){
             stopSelf();ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);return START_NOT_STICKY;
         }
         try{
@@ -53,7 +53,7 @@ public class GameCaptureService extends Service {
             capturing=true;
             worker=new Thread(()->record(width,height,density),"Retro64-Capture");
             worker.start();
-        }catch(Exception e){notifyUser("Não foi possível iniciar a captura: "+e.getClass().getSimpleName());capturing=false;worker=null;if(projection!=null){try{projection.stop();}catch(Exception ignored){}projection=null;}stopSelf();if(BuildConfig.RETRO64_CLOSED_OFFLINE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);}
+        }catch(Exception e){notifyUser("Não foi possível iniciar a captura: "+e.getClass().getSimpleName());capturing=false;worker=null;if(projection!=null){try{projection.stop();}catch(Exception ignored){}projection=null;}stopSelf();if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);}
         return START_NOT_STICKY;
     }
     private void notifyUser(String text){main.post(()->Toast.makeText(getApplicationContext(),text,Toast.LENGTH_LONG).show());}
@@ -186,7 +186,7 @@ public class GameCaptureService extends Service {
             if(mux!=null){try{if(muxStarted)mux.stop();}catch(Exception ignored){}mux.release();}
             if(projection!=null){try{projection.stop();}catch(Exception ignored){}projection=null;}
             temp.delete();
-            capturing=false;started=0;main.post(()->{worker=null;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();if(BuildConfig.RETRO64_CLOSED_OFFLINE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);});
+            capturing=false;started=0;main.post(()->{worker=null;stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE)ClosedCaptureDrain.finished(ClosedCaptureDrain.VIDEO);});
         }
     }
     private void save(File f)throws IOException{

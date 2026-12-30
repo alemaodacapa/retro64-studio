@@ -125,7 +125,7 @@ public final class PremiumClient {
                 if(!alive(a)||WATCHERS.get(a)!=this)return;
                 boolean now=active(a);
                 if(now!=last){last=now;if(changed!=null)changed.run();}
-                if(first||(!now&&(play()||code(a).matches("[a-f0-9]{64}"))))refresh(a,()->{
+                if(first||play()||(!now&&code(a).matches("[a-f0-9]{64}")))refresh(a,()->{
                     boolean next=active(a);
                     if(next!=last){last=next;if(changed!=null)changed.run();}
                 },true);

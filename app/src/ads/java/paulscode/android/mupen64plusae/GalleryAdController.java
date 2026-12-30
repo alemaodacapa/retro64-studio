@@ -4,43 +4,48 @@ import android.view.View;
 final class GalleryAdController {
  private final GalleryActivity activity;
  GalleryAdController(GalleryActivity activity){this.activity=activity;}
- void refresh(){if(retro64AdsAllowed())retro64Consent();else{retro64ConsentRequested=false;retro64UmpInfo=null;retro64RefreshAds(null);}}
- void pause(){retro64AdsForeground=false;retro64BreakSession=false;retro64BreakClock.removeCallbacks(retro64EndBreak);retro64ConsentRequested=false;retro64UmpInfo=null;clearHouse();clearBanner();}
+ void refresh(){if(retro64AdsAllowed())retro64Consent();else{retro64ConsentRequested=false;retro64UmpSettled=false;retro64UmpInfo=null;retro64RefreshAds(null);}}
+ void pause(){retro64AdsForeground=false;retro64BreakSession=false;retro64BreakClock.removeCallbacks(retro64EndBreak);clearHouse();clearBanner();}
  void resume(){retro64AdsForeground=true;retro64BreakSession=paulscode.android.mupen64plusae.retro.AdBreakLedger.consume(activity);retro64BreakClock.removeCallbacks(retro64EndBreak);if(retro64BreakSession)retro64BreakClock.postDelayed(retro64EndBreak,paulscode.android.mupen64plusae.retro.AdBreakPolicy.DISPLAY_MS);}
-    private boolean retro64AdsAllowed() { return retro64BreakSession&&!BuildConfig.RETRO64_MEDIATION_QA&&paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(activity)&&paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(activity),BuildConfig.DEBUG,BuildConfig.RETRO64_PRODUCTION_ADS_ENABLED,BuildConfig.RETRO64_TEST_ADS); }
+    private boolean retro64AdsAllowed() { return !BuildConfig.RETRO64_MEDIATION_QA&&paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(activity)&&paulscode.android.mupen64plusae.retro.AdPolicy.allowNetwork(paulscode.android.mupen64plusae.retro.PremiumClient.active(activity),BuildConfig.DEBUG,BuildConfig.RETRO64_PRODUCTION_ADS_ENABLED,BuildConfig.RETRO64_TEST_ADS); }
     private com.google.android.gms.ads.AdView retro64Banner;
     private com.google.android.gms.ads.nativead.NativeAd retro64Native;
     private int retro64AdEpoch;
     private boolean retro64AdAttempted;
-    private static final String RETRO64_BANNER_ID = "ca-app-pub-2515537651988762/5380628534";
-    private static final String RETRO64_NATIVE_ID = "ca-app-pub-2515537651988762/9072461537";
-    private static final String RETRO64_TEST_BANNER_ID = "ca-app-pub-3940256099942544/6300978111";
-    private static final String RETRO64_TEST_NATIVE_ID = "ca-app-pub-3940256099942544/2247696110";
     private paulscode.android.mupen64plusae.retro.HouseBanner retro64House;
     private boolean retro64AdLoading;
     private boolean retro64AdsForeground,retro64BreakSession;
     private final android.os.Handler retro64BreakClock=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable retro64EndBreak=()->{retro64BreakSession=false;clearBanner();clearHouse();};
     private com.google.android.ump.ConsentInformation retro64UmpInfo;
-    private boolean retro64ConsentRequested;
+    private boolean retro64ConsentRequested,retro64UmpSettled;
     private void retro64Consent() {
         if(!retro64AdsForeground||!retro64AdsAllowed()){
-            retro64ConsentRequested=false;retro64UmpInfo=null;retro64RefreshAds(null);return;
+            retro64ConsentRequested=false;retro64UmpSettled=false;retro64UmpInfo=null;retro64RefreshAds(null);return;
         }
         if(retro64ConsentRequested){retro64RefreshAds(retro64UmpInfo);return;}
-        retro64ConsentRequested=true;
+        retro64ConsentRequested=true;retro64UmpSettled=false;
         com.google.android.ump.ConsentInformation info=com.google.android.ump.UserMessagingPlatform.getConsentInformation(activity);
         retro64UmpInfo=info;
         View privacy=activity.findViewById(R.id.retro64Privacy);
         if(privacy!=null)privacy.setOnClickListener(v->{
-            if(retro64AdsAllowed())com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(activity,error->retro64RefreshAds(info));
+            if(retro64AdsAllowed()&&retro64UmpInfo==info&&retro64UmpSettled){
+                retro64UmpSettled=false;clearBanner();clearHouse();
+                com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(activity,error->{
+                    if(retro64UmpInfo!=info)return;
+                    retro64UmpSettled=error==null;retro64RefreshAds(info);
+                });
+            }
         });
         info.requestConsentInfoUpdate(activity,new com.google.android.ump.ConsentRequestParameters.Builder().build(),
             ()->{
-                if(activity.isFinishing()||activity.isDestroyed()||!retro64AdsForeground||!retro64AdsAllowed()||retro64UmpInfo!=info)return;
-                com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,error->retro64RefreshAds(info));
+                if(activity.isFinishing()||activity.isDestroyed()||!retro64AdsAllowed()||retro64UmpInfo!=info)return;
+                com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,error->{
+                    if(retro64UmpInfo!=info)return;
+                    retro64UmpSettled=error==null;retro64RefreshAds(info);
+                });
             },
-            error->retro64RefreshAds(info));
+            error->{if(retro64UmpInfo==info){retro64UmpSettled=false;retro64RefreshAds(info);}});
         retro64RefreshAds(info);
     }
     void clearBanner(){
@@ -70,7 +75,7 @@ final class GalleryAdController {
         if(slot.getLayoutParams().height!=target){slot.getLayoutParams().height=target;slot.requestLayout();}
     }
     private boolean retro64CanLoad(int epoch,com.google.android.ump.ConsentInformation info){
-        return epoch==retro64AdEpoch&&!activity.isFinishing()&&!activity.isDestroyed()&&retro64AdEligible()&&retro64AdsAllowed()&&info!=null&&retro64UmpInfo==info&&info.canRequestAds();
+        return epoch==retro64AdEpoch&&!activity.isFinishing()&&!activity.isDestroyed()&&retro64AdEligible()&&retro64AdsAllowed()&&info!=null&&retro64UmpInfo==info&&retro64UmpSettled&&info.canRequestAds();
     }
     private void retro64RefreshAds(com.google.android.ump.ConsentInformation info){
         if(activity.isFinishing()||activity.isDestroyed()||!retro64AdsForeground)return;
@@ -78,14 +83,14 @@ final class GalleryAdController {
         if(slot==null)return;
         View privacy=activity.findViewById(R.id.retro64Privacy);
         if(privacy!=null){
-            boolean showPrivacy=retro64AdsAllowed()&&info!=null&&retro64UmpInfo==info&&info.getPrivacyOptionsRequirementStatus()==com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+            boolean showPrivacy=retro64AdsAllowed()&&info!=null&&retro64UmpInfo==info&&retro64UmpSettled&&info.getPrivacyOptionsRequirementStatus()==com.google.android.ump.ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
             privacy.setVisibility(showPrivacy?View.VISIBLE:View.GONE);
         }
         if(!retro64AdEligible()){clearBanner();clearHouse();retro64SlotHeight(slot,50);activity.retro64UpdateFooterSpacing();return;}
         // House promotions never share, replace, or load into the SDK-owned Google row.
         retro64ShowHouse();
         activity.retro64UpdateFooterSpacing();
-        if(!retro64AdsAllowed()||info==null||retro64UmpInfo!=info||!info.canRequestAds()){
+        if(!retro64AdsAllowed()||info==null||retro64UmpInfo!=info||!retro64UmpSettled||!info.canRequestAds()){
             clearBanner();return;
         }
         if(retro64Native!=null||retro64Banner!=null||retro64AdLoading||retro64AdAttempted)return;
@@ -98,7 +103,7 @@ final class GalleryAdController {
             if(memory==null||memory.isLowRamDevice()||!paulscode.android.mupen64plusae.retro.AdPolicy.preferNative(activity.getResources().getConfiguration().screenHeightDp)){
                 retro64LoadBanner(slot,epoch,info);return;
             }
-            String unit=BuildConfig.RETRO64_TEST_ADS?RETRO64_TEST_NATIVE_ID:RETRO64_NATIVE_ID;
+            String unit=BuildConfig.RETRO64_AD_NATIVE_ID;
             try{
                 new com.google.android.gms.ads.AdLoader.Builder(activity,unit)
                     .withNativeAdOptions(new com.google.android.gms.ads.nativead.NativeAdOptions.Builder().setVideoOptions(new com.google.android.gms.ads.VideoOptions.Builder().setStartMuted(true).build()).build())
@@ -125,7 +130,7 @@ final class GalleryAdController {
         slot.setVisibility(View.GONE);
         com.google.android.gms.ads.AdView ad=new com.google.android.gms.ads.AdView(activity);
         retro64Banner=ad;ad.setAdSize(com.google.android.gms.ads.AdSize.BANNER);
-        ad.setAdUnitId(BuildConfig.RETRO64_TEST_ADS?RETRO64_TEST_BANNER_ID:RETRO64_BANNER_ID);
+        ad.setAdUnitId(BuildConfig.RETRO64_AD_BANNER_ID);
         ad.setVisibility(View.INVISIBLE);
         slot.addView(ad,new android.widget.FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
         ad.setAdListener(new com.google.android.gms.ads.AdListener(){

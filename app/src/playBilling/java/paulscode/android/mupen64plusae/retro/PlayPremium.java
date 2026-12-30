@@ -37,6 +37,7 @@ final class PlayPremium {
     private final List<Runnable> onFailure = new ArrayList<>();
     private boolean connecting;
     private long queryEpoch;
+    private long nextAutomaticQuery;
     private WeakReference<Activity> flowActivity = new WeakReference<>(null);
     private Runnable flowChanged;
     private final Runnable flowTimeout = this::clearFlow;
@@ -61,13 +62,9 @@ final class PlayPremium {
     }
 
     private static boolean valid(Context context, Purchase purchase) {
-        return purchase != null
-                && purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED
-                && purchase.getProducts().size() == 1
-                && purchase.getProducts().contains(PRODUCT)
-                && context.getPackageName().equals(purchase.getPackageName())
-                && !purchase.getPurchaseToken().isEmpty()
-                && PlayReceiptSignature.verify(PUBLIC_KEY, purchase.getOriginalJson(), purchase.getSignature());
+        return purchase != null && PlayEntitlementPolicy.verified(context.getPackageName(),purchase.getPackageName(),PRODUCT,
+                purchase.getProducts(),purchase.getPurchaseState()==Purchase.PurchaseState.PURCHASED,
+                purchase.getPurchaseToken(),PUBLIC_KEY,purchase.getOriginalJson(),purchase.getSignature());
     }
 
     static boolean available() { return true; }
@@ -138,10 +135,14 @@ final class PlayPremium {
     static void refresh(Activity activity, Runnable changed) {
         if (BuildConfig.RETRO64_CLOSED_OFFLINE) return; // No Billing service query during this free closed test.
         if (PUBLIC_KEY.isEmpty()) return; // Unsigned preflight deliberately cannot sell.
+        if (!PrivacyGate.canAccessPurchases(activity) || activity instanceof paulscode.android.mupen64plusae.game.GameActivity) return;
         onMain(() -> {
-            if (!alive(activity)) return;
+            if (!alive(activity)||!PrivacyGate.canAccessPurchases(activity)) return;
             PlayPremium billing = get(activity);
-            billing.ready(() -> billing.queryOwned(activity, changed, false), () -> {});
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(now<billing.nextAutomaticQuery)return;
+            billing.nextAutomaticQuery=now+60000L;
+            billing.ready(() -> {if(PrivacyGate.canAccessPurchases(activity))billing.queryOwned(activity, changed, false);}, () -> {});
         });
     }
 
@@ -158,6 +159,11 @@ final class PlayPremium {
                         .setMessage("O pagamento pela Google Play estará disponível na versão oficial assinada.")
                         .setPositiveButton("Fechar", null).show();
                 return;
+            }
+            if(!PrivacyGate.canAccessPurchases(activity)){
+                new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+                    .setMessage(PremiumClient.active(activity)?"Premium ativo. Publicidade desativada.":"Compras e restauração exigem faixa etária adulta confirmada pela Google Play. O modo gratuito continua acessível.")
+                    .setPositiveButton("Fechar",null).show();return;
             }
             PlayPremium billing = get(activity);
             boolean premium = PremiumClient.active(activity);
@@ -177,6 +183,7 @@ final class PlayPremium {
     }
 
     private void queryOwned(Activity activity, Runnable callback, boolean manual) {
+        if(!PrivacyGate.canAccessPurchases(activity))return;
         long epoch = ++queryEpoch;
         try {
             client.queryPurchasesAsync(QueryPurchasesParams.newBuilder()
@@ -243,7 +250,7 @@ final class PlayPremium {
     }
 
     private void loadOffer(Activity activity, Runnable changed) {
-        if (!alive(activity)) return;
+        if (!alive(activity)||!PrivacyGate.canAccessPurchases(activity)) return;
         if (PremiumClient.active(activity)) {
             notify(activity, "Premium já está ativo.");
             return;
@@ -254,7 +261,7 @@ final class PlayPremium {
             client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder()
                     .setProductList(Collections.singletonList(product)).build(), (result, details) ->
                     MAIN.post(() -> {
-                        if (!alive(activity)) return;
+                        if (!alive(activity)||!PrivacyGate.canAccessPurchases(activity)) return;
                         if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || details == null) {
                             notify(activity, "Não foi possível consultar o preço na Google Play.");
                             return;
@@ -276,7 +283,8 @@ final class PlayPremium {
                         ProductDetails chosen = selected;
                         new AlertDialog.Builder(activity).setTitle("Confirmar Premium")
                                 .setMessage("Pagamento único: " + offer.getFormattedPrice()
-                                        + "\nRemoção de anúncios. A confirmação e o pagamento são feitos pela Google Play.")
+                                        + "\nRemoção de anúncios. A confirmação e o pagamento são feitos pela Google Play."
+                                        + (BuildConfig.RETRO64_MONETIZATION_QA?"\nQA privado: use somente conta de testador de licença. Na folha da Google Play, confirme que o pagamento é de teste; cancele se não for.":""))
                                 .setNegativeButton("Cancelar", null)
                                 .setPositiveButton("Continuar", (dialog, which) -> launch(activity, changed, chosen, offer))
                                 .show();
@@ -288,7 +296,7 @@ final class PlayPremium {
 
     private void launch(Activity activity, Runnable changed, ProductDetails product,
                         ProductDetails.OneTimePurchaseOfferDetails offer) {
-        if (!alive(activity) || PremiumClient.active(activity)) return;
+        if (!alive(activity) || !PrivacyGate.canAccessPurchases(activity) || PremiumClient.active(activity)) return;
         if (flowChanged != null) {
             notify(activity, "Uma compra já está em andamento.");
             return;

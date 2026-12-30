@@ -12,6 +12,8 @@ def testAds = project.findProperty("retro64TestAds") == "true"
 def mediationQa = project.findProperty("retro64MediationQa") == "true"
 def homebrewReviewed = project.findProperty("retro64HomebrewReviewed") == "true"
 def closedOffline = project.findProperty("retro64ClosedOffline") == "true"
+def monetizationQa = project.findProperty("retro64MonetizationQa") == "true"
+if (monetizationQa && (!playDistribution || !testAds || closedOffline || productionAds || mediationQa || playOfflineCandidate || project.findProperty("retro64FirebaseAnalytics") == "true")) throw new GradleException("Monetization QA requires Play, Google demo ads only, no live ads, no analytics or mediation")
 if (closedOffline && (!playDistribution || productionAds || testAds || mediationQa || project.findProperty("retro64FirebaseAnalytics") == "true")) throw new GradleException("Closed offline requires Play distribution and excludes all advertising and analytics SDKs")
 if (mediationQa && (!playPreflight || productionAds || testAds || playOfflineCandidate)) throw new GradleException("Mediation is dependency QA only, never live or sample ad serving")
 if (mediationQa && gradle.startParameter.taskNames.any { it.toLowerCase().matches(".*(assemble|bundle|package|install).*") }) throw new GradleException("Mediation QA cannot produce installable artifacts")
@@ -38,10 +40,10 @@ def playBillingPublicKey = (System.getenv("RETRO64_PLAY_BILLING_PUBLIC_KEY") ?: 
 if (playBillingPublicKey && !(playBillingPublicKey ==~ /[A-Za-z0-9+\/=]+/)) {
     throw new GradleException("Google Play billing licensing key must be base64")
 }
-if (playOfflineCandidate && [uploadKeyPath, uploadStorePassword, uploadKeyAlias, uploadKeyPassword].any { it?.trim() }) {
-    throw new GradleException("Offline Play candidate must not use an upload signing key")
+if ((playOfflineCandidate || monetizationQa) && [uploadKeyPath, uploadStorePassword, uploadKeyAlias, uploadKeyPassword].any { it?.trim() }) {
+    throw new GradleException("Unsigned Play candidate must not use an upload signing key")
 }
-if (playDistribution && !playPreflight && !playOfflineCandidate) {
+if (playDistribution && !playPreflight && !playOfflineCandidate && !monetizationQa) {
     if (![uploadKeyPath, uploadStorePassword, uploadKeyAlias, uploadKeyPassword].every { it?.trim() }) {
         throw new GradleException("Play release requires the four upload signing environment variables")
     }
@@ -82,8 +84,14 @@ android {
         ]
         buildConfigField "boolean", "RETRO64_PLAY_DISTRIBUTION", playDistribution.toString()
         buildConfigField "boolean", "RETRO64_CLOSED_OFFLINE", closedOffline.toString()
+        // Safe checkpoint/capture transaction is independent of SDK selection.
+        buildConfigField "boolean", "RETRO64_SAFE_PLAY_LIFECYCLE", playDistribution.toString()
+        buildConfigField "boolean", "RETRO64_MONETIZATION_QA", monetizationQa.toString()
+        buildConfigField "boolean", "RETRO64_ANALYTICS_ENABLED", analyticsEnabled.toString()
         buildConfigField "boolean", "RETRO64_PRODUCTION_ADS_ENABLED", productionAds.toString()
         buildConfigField "boolean", "RETRO64_TEST_ADS", testAds.toString()
+        buildConfigField "String", "RETRO64_AD_BANNER_ID", '"' + (testAds ? "ca-app-pub-3940256099942544/6300978111" : "ca-app-pub-2515537651988762/5380628534") + '"'
+        buildConfigField "String", "RETRO64_AD_NATIVE_ID", '"' + (testAds ? "ca-app-pub-3940256099942544/2247696110" : "ca-app-pub-2515537651988762/9072461537") + '"'
         buildConfigField "boolean", "RETRO64_MEDIATION_QA", mediationQa.toString()
         buildConfigField "boolean", "RETRO64_HOMEBREW_REVIEWED", homebrewReviewed.toString()
         buildConfigField "String", "RETRO64_PLAY_BILLING_PUBLIC_KEY", '"' + (playDistribution && !closedOffline ? playBillingPublicKey : '') + '"'
@@ -109,7 +117,7 @@ android {
                 res.srcDir 'src/play/res'
             }
         }
-        if (!playPreflight && !playOfflineCandidate) {
+        if (!playPreflight && !playOfflineCandidate && !monetizationQa) {
             signingConfigs {
                 playUpload {
                     storeFile file(uploadKeyPath)
@@ -122,7 +130,7 @@ android {
     }
     buildTypes {
         release {
-            signingConfig = playDistribution ? ((playPreflight || playOfflineCandidate) ? null : signingConfigs.playUpload) : signingConfigs.debug
+            signingConfig = playDistribution ? ((playPreflight || playOfflineCandidate || monetizationQa) ? null : signingConfigs.playUpload) : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             ndk {
@@ -168,7 +176,7 @@ android {
 
 androidComponents {
     // The real Firebase registration belongs to the unsuffixed production package only.
-    if (analyticsEnabled || playOfflineCandidate) beforeVariants(selector().withBuildType('debug')) { variant -> variant.enable = false }
+    if (analyticsEnabled || playOfflineCandidate || (monetizationQa && !playPreflight)) beforeVariants(selector().withBuildType('debug')) { variant -> variant.enable = false }
     onVariants(selector().all()) { variant ->
         variant.outputs.each { output ->
             output.outputFileName.set("Mupen64PlusAE-${variant.buildType}.apk")
