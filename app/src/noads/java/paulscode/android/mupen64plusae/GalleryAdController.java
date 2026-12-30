@@ -10,4 +10,5 @@ final class GalleryAdController {
  void refresh(){clearBanner();clearHouse();activity.retro64UpdateFooterSpacing();}
  void pause(){refresh();}
  void resume(){refresh();}
+ void expectReturn(String ignored){}
 }

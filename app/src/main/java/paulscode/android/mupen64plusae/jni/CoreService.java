@@ -276,6 +276,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
     private volatile SaveOperation mSaveOperation;
     private final ClosedCheckpointState mClosedCheckpoint=new ClosedCheckpointState();
     private volatile boolean mClosedQuiesced,mClosedFailure;
+    private volatile String mClosedAdReturnTicket;
     private boolean mClosedWasPaused,mClosedDeferredPause,mClosedResumeDuringSave;
     private int mClosedSaveSequence;
     private void closedTrace(String event){if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE&&BuildConfig.DEBUG)Log.i("Retro64ClosedQA",event+" ms="+android.os.SystemClock.elapsedRealtime());}
@@ -310,10 +311,14 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         // Native state saves execute at a core interrupt, which cannot advance in pause_loop.
         mIsPaused=false;closedMuteAndNeutral();mCoreInterface.emuResume();
     }
-    void requestClosedExit(boolean explicit){
+    void requestClosedExit(boolean explicit){requestClosedExit(explicit,null);}
+    void requestClosedExit(boolean explicit,String returnTicket){
         if(!BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE)return;
-        if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(()->requestClosedExit(explicit));return;}
+        if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(()->requestClosedExit(explicit,returnTicket));return;}
         if(mIsShuttingDown||mClosedCheckpoint.isStopping())return;
+        if(explicit&&mIsRunning&&!mUsingNetplay&&mClosedAdReturnTicket==null
+                &&paulscode.android.mupen64plusae.retro.AdBreakLedger.validTicket(returnTicket)
+                &&!paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy())mClosedAdReturnTicket=returnTicket;
         quiesceClosedBackground();mClosedCheckpoint.request(explicit);closedTrace(explicit?"explicit close requested":"background close requested");
         closedProceed();
     }
@@ -880,6 +885,20 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                 mCoreInterface.emuShutdown();
             }
 
+            // Native cleanup is complete. Only the explicitly returned, still-eligible
+            // session can publish its one-shot ticket; no ticket on Home or failed save.
+            if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE){
+                String ticket=mClosedAdReturnTicket;mClosedAdReturnTicket=null;
+                if(ticket!=null&&loadingSuccess&&!mClosedFailure
+                    &&!paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()
+                    &&paulscode.android.mupen64plusae.retro.GameCaptureService.started==0
+                    &&paulscode.android.mupen64plusae.retro.AudioCaptureService.started==0
+                    &&paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(getApplicationContext())
+                    &&!paulscode.android.mupen64plusae.retro.PremiumClient.active(getApplicationContext())){
+                    boolean offered=paulscode.android.mupen64plusae.retro.AdBreakLedger.offerMatched(getApplicationContext(),ticket);
+                    if(BuildConfig.DEBUG)Log.i("Retro64ReturnQA","cleanup complete ticket offered="+offered);
+                }
+            }
             if(mListener != null && (!mIsShuttingDown||BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE))
             {
                 if(!loadingSuccess)

@@ -31,6 +31,7 @@ final class PlayPremium {
     private static final String PUBLIC_KEY = BuildConfig.RETRO64_PLAY_BILLING_PUBLIC_KEY;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static PlayPremium instance;
+    private static volatile long knownFreeUntil;
     private final Context app;
     private final BillingClient client;
     private final List<Runnable> onReady = new ArrayList<>();
@@ -79,6 +80,24 @@ final class PlayPremium {
         }
     }
 
+    /** Ads need an affirmative current ownership query with no Premium product.
+     * The no-key debug sample-ad fixture is explicitly synthetic, never a live sale. */
+    static boolean freeForAds(Context context){
+        if(active(context))return false;
+        String pkg=context.getPackageName();
+        boolean sampleOnly=BuildConfig.DEBUG&&BuildConfig.RETRO64_MONETIZATION_QA&&BuildConfig.RETRO64_TEST_ADS
+            &&!BuildConfig.RETRO64_PRODUCTION_ADS_ENABLED&&PUBLIC_KEY.isEmpty()
+            &&(pkg.endsWith(".monetization409preview")||pkg.endsWith(".consent409demoqa"));
+        return sampleOnly||knownFreeUntil>android.os.SystemClock.elapsedRealtime();
+    }
+    private static void invalidateFree(Context context){
+        if(knownFreeUntil!=0){knownFreeUntil=0;PremiumClient.entitlementChanged(context);}
+    }
+    private static boolean hasProduct(List<Purchase> purchases){
+        if(purchases==null)return true; // unknown is not verified free
+        for(Purchase purchase:purchases)if(purchase!=null&&purchase.getProducts().contains(PRODUCT))return true;
+        return false;
+    }
     private static boolean alive(Activity activity) {
         return activity != null && !activity.isFinishing() && !activity.isDestroyed();
     }
@@ -142,6 +161,7 @@ final class PlayPremium {
             long now=android.os.SystemClock.elapsedRealtime();
             if(now<billing.nextAutomaticQuery)return;
             billing.nextAutomaticQuery=now+60000L;
+            invalidateFree(activity);
             billing.ready(() -> {if(PrivacyGate.canAccessPurchases(activity))billing.queryOwned(activity, changed, false);}, () -> {});
         });
     }
@@ -184,6 +204,7 @@ final class PlayPremium {
 
     private void queryOwned(Activity activity, Runnable callback, boolean manual) {
         if(!PrivacyGate.canAccessPurchases(activity))return;
+        invalidateFree(app);
         long epoch = ++queryEpoch;
         try {
             client.queryPurchasesAsync(QueryPurchasesParams.newBuilder()
@@ -197,17 +218,22 @@ final class PlayPremium {
                         boolean before = active(app);
                         Purchase owned = firstValid(purchases);
                         boolean pending = hasPending(purchases);
+                        boolean verifiedFree=false;
                         if (owned != null) {
                             if (grant(owned)) acknowledge(owned);
-                        } else {
-                            receipt(app).edit().clear().commit();
+                        } else if(!hasProduct(purchases)){
+                            // Only an authoritative OK response without the product can revoke
+                            // a signed receipt and confirm free. Invalid/pending/null stays closed.
+                            verifiedFree=receipt(app).edit().clear().commit()&&!active(app)&&PrivacyGate.canAccessPurchases(app);
                         }
+                        if(verifiedFree)knownFreeUntil=android.os.SystemClock.elapsedRealtime()+60000L;
                         boolean after = active(app);
-                        if(before != after) PremiumClient.entitlementChanged(app);
-                        if (before != after || manual) changed(activity, callback);
+                        if(before != after||verifiedFree) PremiumClient.entitlementChanged(app);
+                        if (before != after || manual||verifiedFree) changed(activity, callback);
                         if (manual) notify(activity, after ? "Premium restaurado — sem anúncios."
                                 : pending ? "Pagamento pendente. Aguarde a confirmação."
-                                : "Nenhuma compra Premium ativa nesta conta Google Play.");
+                                : verifiedFree ? "Nenhuma compra Premium ativa nesta conta Google Play."
+                                : "Não foi possível verificar a licença. Tente novamente.");
                     }));
         } catch (RuntimeException unavailable) {
             if (manual) notify(activity, "Google Play indisponível.");
@@ -224,7 +250,7 @@ final class PlayPremium {
     private boolean hasPending(List<Purchase> purchases) {
         if (purchases == null) return false;
         for (Purchase p : purchases) {
-            if (p.getProducts().contains(PRODUCT) && p.getPurchaseState() == Purchase.PurchaseState.PENDING) return true;
+            if (p!=null&&p.getProducts().contains(PRODUCT) && p.getPurchaseState() == Purchase.PurchaseState.PENDING) return true;
         }
         return false;
     }
@@ -301,6 +327,7 @@ final class PlayPremium {
             notify(activity, "Uma compra já está em andamento.");
             return;
         }
+        invalidateFree(app);
         flowActivity = new WeakReference<>(activity);
         flowChanged = changed;
         MAIN.postDelayed(flowTimeout, 120000);
@@ -324,6 +351,7 @@ final class PlayPremium {
     }
 
     private void purchaseUpdated(BillingResult result, List<Purchase> purchases) {
+        invalidateFree(app);
         Activity activity = flowActivity.get();
         Runnable callback = flowChanged;
         clearFlow();

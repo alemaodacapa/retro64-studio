@@ -337,6 +337,8 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
             new ActivityResultContracts.StartActivityForResult(),
             result -> {
                 if (result.getResultCode() == Activity.RESULT_OK) {
+                    if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE&&result.getData()!=null)
+                        retro64Ads.expectReturn(result.getData().getStringExtra(paulscode.android.mupen64plusae.retro.AdBreakLedger.RETURN_EXTRA));
                     // Call this here as well since onActivityResult happens before onResume
                     createSearchMenu();
 

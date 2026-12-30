@@ -167,7 +167,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private paulscode.android.mupen64plusae.retro.HouseBanner retro64GameHouse;
     private final android.os.Handler retro64CaptureClock=new android.os.Handler(android.os.Looper.getMainLooper());
     private int retro64CaptureMode;
-    private boolean retro64ProjectionPending,retro64ClosedStopped,retro64ClosedClosing,retro64FrameLogged;
+    private boolean retro64ProjectionPending,retro64ClosedStopped,retro64ClosedClosing,retro64FrameLogged,retro64ExplicitExitRequested;
     private final android.os.Handler retro64CloseClock=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable retro64CloseWhenBackground=this::retro64CloseBackground;
     private void retro64CloseBackground(){
@@ -1252,7 +1252,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onExitFinished()
     {
         boolean capture=paulscode.android.mupen64plusae.retro.GameCaptureService.started>0||paulscode.android.mupen64plusae.retro.AudioCaptureService.started>0;
-        if(paulscode.android.mupen64plusae.retro.AdBreakPolicy.mayOffer(retro64ActiveMs,true,capture,paulscode.android.mupen64plusae.retro.PremiumClient.active(this),paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)))
+        if(!BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE&&paulscode.android.mupen64plusae.retro.AdBreakPolicy.mayOffer(retro64ActiveMs,true,capture,paulscode.android.mupen64plusae.retro.PremiumClient.active(this),paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)))
             paulscode.android.mupen64plusae.retro.AdBreakLedger.offer(this);
         retro64ActiveMs=0;
         finish();
@@ -1992,7 +1992,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         }
     }
 
-    public void finishActivity()
+    public void finishActivity(){finishActivity(null);}
+    private void finishActivity(String returnTicket)
     {
         retro64StopBluetooth();
         if(mCoreFragment != null)
@@ -2001,7 +2002,9 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             mCoreFragment = null;
         }
 
-        setResult(RESULT_OK, null);
+        Intent returnData=null;
+        if(paulscode.android.mupen64plusae.retro.AdBreakLedger.validTicket(returnTicket))returnData=new Intent().putExtra(paulscode.android.mupen64plusae.retro.AdBreakLedger.RETURN_EXTRA,returnTicket);
+        setResult(RESULT_OK, returnData);
         finish();
     }
 
@@ -2214,11 +2217,22 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
 
             if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE){
                 // Keep the service-owned close alive while capture drains; never kill mid-file.
+                if(retro64ExplicitExitRequested)return;
+                retro64ExplicitExitRequested=true;
                 final CoreFragment closingCore=mCoreFragment;
+                boolean capture=retro64ProjectionPending||paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()
+                    ||paulscode.android.mupen64plusae.retro.GameCaptureService.started>0||paulscode.android.mupen64plusae.retro.AudioCaptureService.started>0;
+                boolean realSession=closingCore.isRunning()&&retro64LastFrame>0;
+                boolean eligible=realSession&&paulscode.android.mupen64plusae.retro.AdBreakPolicy.mayOffer(
+                    retro64ActiveMs,true,capture,paulscode.android.mupen64plusae.retro.PremiumClient.active(this),
+                    paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this));
+                final String returnTicket=eligible?paulscode.android.mupen64plusae.retro.AdBreakLedger.newTicket():null;
+                if(BuildConfig.DEBUG)Log.i("Retro64ReturnQA","explicit exit active_ms="+retro64ActiveMs+" real="+realSession+" capture="+capture+" eligible="+eligible);
+                retro64ActiveMs=0;
                 retro64ClosedClosing=true;
                 closingCore.quiesceClosedBackground();
-                paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.drainThen(()->closingCore.requestClosedExit(true));
-                finishActivity();return;
+                paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.drainThen(()->closingCore.requestClosedExit(true,returnTicket));
+                finishActivity(returnTicket);return;
             }
 
             //Generate auto save file

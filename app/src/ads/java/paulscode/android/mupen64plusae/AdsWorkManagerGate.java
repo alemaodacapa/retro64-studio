@@ -35,7 +35,7 @@ final class AdsWorkManagerGate {
     static synchronized boolean prepare(Context c){
         if(!BuildConfig.RETRO64_PLAY_DISTRIBUTION)return true;
         if(!paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(c)
-            ||paulscode.android.mupen64plusae.retro.PremiumClient.active(c))return false;
+            ||!paulscode.android.mupen64plusae.retro.PremiumClient.verifiedFreeForAds(c))return false;
         try{
             if(!initialized){
                 WorkManager.initialize(c.getApplicationContext(),new Configuration.Builder().build());

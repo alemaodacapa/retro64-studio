@@ -38,6 +38,7 @@ public final class PremiumClient {
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("retro64_premium_v2",Context.MODE_PRIVATE | Context.MODE_MULTI_PROCESS);}
     public static boolean active(Context c){return play()?PlayPremium.active(c):direct(c)&&code(c).matches("[a-f0-9]{64}")&&prefs(c).getBoolean("verified_premium",false);}
     public static boolean play(){return PlayPremium.available();}
+    public static boolean verifiedFreeForAds(Context c){return play()?PlayPremium.freeForAds(c):!active(c);}
     public static boolean direct(Context c){try{return c.getPackageManager().getApplicationInfo(c.getPackageName(),android.content.pm.PackageManager.GET_META_DATA).metaData.getBoolean("retro64_direct_checkout",false);}catch(Exception e){return false;}}
     private static String code(Context c){return prefs(c).getString("recovery","");}
     private static synchronized String ensureCode(Context c){String old=code(c);if(!old.isEmpty())return old;byte[] b=new byte[32];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(Locale.ROOT,"%02x",v&255));String key=s.toString();prefs(c).edit().putString("recovery",key).commit();return key;}

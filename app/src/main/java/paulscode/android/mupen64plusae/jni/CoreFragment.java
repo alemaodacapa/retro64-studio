@@ -854,7 +854,8 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
 
     public void quiesceClosedBackground(){if(mCoreService!=null)mCoreService.quiesceClosedBackground();}
     public void cancelClosedBackground(){if(mCoreService!=null)mCoreService.cancelClosedBackground();}
-    public void requestClosedExit(boolean explicit){if(mCoreService!=null)mCoreService.requestClosedExit(explicit);}
+    public void requestClosedExit(boolean explicit){requestClosedExit(explicit,null);}
+    public void requestClosedExit(boolean explicit,String returnTicket){if(mCoreService!=null)mCoreService.requestClosedExit(explicit,returnTicket);}
     public boolean closedCheckpointBusy(){return mCoreService!=null&&mCoreService.closedCheckpointBusy();}
 
     public void autoSaveState(boolean shutdownOnFinish)
