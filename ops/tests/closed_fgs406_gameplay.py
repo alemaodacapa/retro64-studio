@@ -275,14 +275,33 @@ try:
  result=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(actual)]))
  assert float(result["format"]["duration"])>=1.0 and {s["codec_type"] for s in result["streams"]}>={"video","audio"}, "Capture output invalid"
  trace("app capture file verified")
- report["actual_app_clip"]={"valid":True,"duration_seconds":float(result["format"]["duration"]),"tracks":["video","audio"]};save()
+ track_durations={}
+ for stream in result["streams"]:
+  kind=stream.get("codec_type")
+  if kind in ("video","audio") and kind not in track_durations:
+   value=stream.get("duration")
+   track_durations[kind]=float(value) if value not in (None,"N/A") else None
+ delta=abs(track_durations["video"]-track_durations["audio"]) if all(track_durations.get(k) is not None for k in ("video","audio")) else None
+ report["actual_app_clip"]={"valid":True,"duration_seconds":float(result["format"]["duration"]),"tracks":["video","audio"],"duration_by_track_seconds":track_durations,"absolute_duration_difference_seconds":delta,"note":"Silent SaveTest ROM and software x86 graphics; stream presence only, no audio synchronization or physical-device claim."}
+ report["share_scope"]="System permission is recording/casting consent, not file sharing. Static GameCaptureService and AudioCaptureService contain no ACTION_SEND or chooser; Retro64StudioActivity shares only on explicit UI action."
+ save()
  expect_log("checkpoint committed",seconds=60)
  report["background_checkpoint"]=True;save()
+ # Ensure native service has completed orderly shutdown, not just logged checkpoint.
+ deadline=time.time()+30
+ while time.time()<deadline and service_record("CoreService") is not None:time.sleep(1)
+ assert service_record("CoreService") is None,"Core remained running after checkpoint shutdown"
+ trace("Core stopped after committed checkpoint")
 finally:screen_end(rec)
 # Native reload from the same local ROM after actual background shutdown.
 launch();start_real_game();expect_log("native frames confirmed",minimum=2,seconds=90)
 report["reopened_native_session"]=True;save()
-sh("input","keyevent","HOME");time.sleep(8)
+sh("input","keyevent","HOME")
+expect_log("checkpoint committed",minimum=2,seconds=60)
+deadline=time.time()+30
+while time.time()<deadline and service_record("CoreService") is not None:time.sleep(1)
+assert service_record("CoreService") is None,"Reopened core remained running after checkpoint"
+trace("second session closed before export")
 # Actual user-initiated local export, where UI permits; do not forge a path.
 launch()
 rec=screen_start("03-real-local-export")
