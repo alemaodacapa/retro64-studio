@@ -20,6 +20,8 @@ def find(name=None,pattern=None,own=True,attempts=10):
    for n in ui().iter("node"):
     if own and n.get("package")!=pkg:continue
     if n.get("enabled")!="true":continue
+    b=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+    if len(b)!=4 or b[2]<=b[0] or b[3]<=b[1]:continue
     if name and n.get("resource-id","").endswith("/"+name):return n
     if pattern and re.search(pattern,n.get("text","")+" "+n.get("content-desc",""),re.I):return n
   except (ET.ParseError,subprocess.SubprocessError):pass
@@ -27,7 +29,7 @@ def find(name=None,pattern=None,own=True,attempts=10):
  return None
 def press(n,delay=1):
  if n is None:raise RuntimeError("Expected UI target unavailable")
- b=list(map(int,re.findall(r"\d+",n.get("bounds",""))));assert len(b)==4
+ b=list(map(int,re.findall(r"\d+",n.get("bounds",""))));assert len(b)==4 and b[2]>b[0] and b[3]>b[1]
  sh("input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2));time.sleep(delay)
 def tap(name=None,pattern=None,own=True,attempts=10,delay=1):press(find(name,pattern,own,attempts),delay)
 def trace(stage):
@@ -35,9 +37,14 @@ def trace(stage):
  try:
   activities=sh("dumpsys","activity","activities")
   top="\n".join(l.strip() for l in activities.splitlines() if re.search("mResumedActivity|topResumedActivity|ResumedActivity",l))
+  service_lines=[]
+  try:
+   for line in sh("dumpsys","activity","services",pkg).splitlines():
+    if re.search(r"ServiceRecord\{|isForeground=|foregroundId=|foregroundServiceType=",line):service_lines.append(line.strip())
+  except subprocess.SubprocessError:pass
   logs=adb("logcat","-d","-s","GamePrefs:I","Retro64ClosedQA:I","AndroidRuntime:E","libc:F","DEBUG:F","*:S")
   with (out/"gate-trace.txt").open("a") as f:
-   f.write("\n=== "+stage+" ===\n"+top+"\n"+logs[-24000:]+"\n")
+   f.write("\n=== "+stage+" ===\n"+top+"\n"+"\n".join(service_lines)+"\n"+logs[-24000:]+"\n")
   return top
  except Exception as e:
   with (out/"gate-trace.txt").open("a") as f:f.write("\nTrace unavailable: "+stage+": "+type(e).__name__+"\n")
@@ -159,12 +166,15 @@ def collapse():
  sh("cmd","statusbar","collapse");time.sleep(.4)
 def services():
  return sh("dumpsys","activity","services",pkg)
-def fg_service(name):
+def service_record(name):
  st=services();blocks=re.split(r'(?=\n\s*\* ServiceRecord\{)',st)
- for b in blocks:
-  if ("."+name in b.split("\n")[1] if len(b.split("\n"))>1 else False) or (name in b[:250]):
-   if "isForeground=true" in b or re.search(r"foregroundId=[1-9]\d*\b",b):return True
- return False
+ for block in blocks:
+  if re.search(r"(?m)^\s*\*\s+ServiceRecord\{[^\n]*\."+re.escape(name)+r"(?:\s|\})",block):
+   return block
+ return None
+def fg_service(name):
+ block=service_record(name)
+ return block is not None and ("isForeground=true" in block or re.search(r"foregroundId=[1-9]\d*\b",block) is not None)
 def launch():
  sh("am","start","-W","-n",pkg+"/paulscode.android.mupen64plusae.SplashActivity")
  assert find(name="retro64Home") is not None
@@ -180,7 +190,7 @@ try:
  rom=find(pattern="SaveTest\\.z64",own=False,attempts=3)
  if rom is None:
   menu=find(pattern="Show roots|Open navigation drawer|Mostrar raízes|Abrir gaveta",own=False,attempts=3)
-  if menu:press(menu);tap(pattern="^Downloads|^Transferências",own=False,attempts=5)
+  if menu is not None:press(menu);tap(pattern="^Downloads|^Transferências",own=False,attempts=5)
   rom=find(pattern="SaveTest\\.z64",own=False,attempts=8)
  press(rom,delay=0.15)
  try:shade();time.sleep(.8);collapse()
@@ -199,25 +209,38 @@ try:
  report["per_rom_renderer_launch_log"]="GlideN64-Fast";save()
  expect_log("native frames confirmed",seconds=90)
  assert find(name="retro64GameVideo",attempts=6) is not None
- assert not fg_service("CoreService"),"Core must not be foreground"
+ assert service_record("CoreService") is not None and not fg_service("CoreService"),"Core must be present and not foreground"
  trace("positive frame gate and video button visible")
  report["native_frames"]=True;report["core_not_foreground"]=True;save()
  tap(name="retro64GameVideo")
  for _ in range(12):
   if fg_service("GameCaptureService"):break
   n=find(pattern="While using the app|Durante o uso|Somente desta vez|Only this time",own=False,attempts=1)
-  if n:press(n);continue
+  if n is not None:
+   assert "GrantPermissionsActivity" in trace("audio permission dialog before tap"),"Audio grant prompt not resumed"
+   press(n)
+   for _ in range(8):
+    if "GrantPermissionsActivity" not in trace("audio permission dialog after tap"):break
+    time.sleep(.5)
+   else:raise RuntimeError("Audio permission dialog still blocking")
+   report["audio_permission_ui"]=True;save()
+   continue
   # Android 14+ may offer a region/app selector. Select whole screen if shown.
-  n=find(pattern=r"^(Share one app|Share a single app|Compartilhar um app|Um app)\s*$",own=False,attempts=1)
-  if n:
+  n=find(pattern=r"^(Share one app|Share a single app|A single app|Compartilhar um app|Um app|Um único app)\s*$",own=False,attempts=1)
+  if n is not None:
    press(n)
    entire=find(pattern=r"^(Entire screen|Tela inteira|Share entire screen)\s*$",own=False,attempts=2)
-   if entire:press(entire)
+   if entire is not None:press(entire)
    continue
-  n=find(pattern=r"^(Start now|Iniciar agora|Start recording|Start sharing|Share|Compartilhar|Iniciar)\s*$",own=False,attempts=1)
-  if n:press(n);break
+  n=find(pattern=r"^(Start now|Iniciar agora|Start recording|Start sharing|Share screen|Share|Compartilhar tela|Compartilhar|Iniciar)\s*$",own=False,attempts=1)
+  if n is not None:
+   assert "MediaProjection" in trace("system capture consent before tap"),"Not system MediaProjection consent"
+   press(n)
+   trace("system capture consent clicked")
+   report["media_projection_consent_ui"]=True;save()
+   break
   n=find(pattern=r"^(Entire screen|Tela inteira|Share entire screen)\s*$",own=False,attempts=1)
-  if n:press(n);continue
+  if n is not None:press(n);continue
   time.sleep(1)
  deadline=time.time()+35
  while time.time()<deadline:
@@ -232,7 +255,7 @@ try:
  assert notice is not None,"Actual Retro64 capture notification was not visible"
  report["capture_notification_visible"]=True;save();trace("capture notification visible")
  stop=find(pattern=r"^(Parar|Stop)\s*$",own=False,attempts=4)
- if stop:press(stop,delay=.1)
+ if stop is not None:press(stop,delay=.1)
  else:
   collapse();tap(name="retro64GameVideo",delay=.1)
  collapse()
@@ -276,12 +299,12 @@ try:
  tap(pattern="Export Game Data|Exportar dados do jogo|Exportar dados",attempts=8)
  # Destination chooser is a genuine user-selected folder in synthetic storage.
  n=find(pattern="Retro64-QA",own=False,attempts=2)
- if not n:
+ if n is None:
   d=find(pattern="^Documents|^Documentos",own=False,attempts=4)
-  if d:press(d);n=find(pattern="Retro64-QA",own=False,attempts=4)
- if not n:
+  if d is not None:press(d);n=find(pattern="Retro64-QA",own=False,attempts=4)
+ if n is None:
   menu=find(pattern="Show roots|Open navigation drawer|Mostrar raízes|Abrir gaveta",own=False,attempts=2)
-  if menu:
+  if menu is not None:
    press(menu);tap(pattern="Internal storage|Internal shared storage|Android SDK|Armazenamento interno|sdk_gphone|^Pixel",own=False,attempts=5)
    tap(pattern="^Documents|^Documentos",own=False,attempts=5);n=find(pattern="Retro64-QA",own=False,attempts=5)
  press(n);tap(pattern="USE THIS FOLDER|USAR ESTA PASTA",own=False,attempts=6)
