@@ -169,7 +169,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private int retro64CaptureMode;
     private boolean retro64ProjectionPending,retro64ClosedStopped,retro64ClosedClosing,retro64FrameLogged;
     private final android.os.Handler retro64CloseClock=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable retro64CloseWhenBackground=()->{
+    private final Runnable retro64CloseWhenBackground=this::retro64CloseBackground;
+    private void retro64CloseBackground(){
         if(!BuildConfig.RETRO64_CLOSED_OFFLINE||!retro64ClosedStopped||retro64ProjectionPending||retro64ClosedClosing)return;
         paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.drainThen(()->{
             if(!retro64ClosedStopped||retro64ProjectionPending||retro64ClosedClosing)return;
@@ -180,7 +181,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             if(mGlobalPrefs.maxAutoSaves!=0&&!mIsNetplayEnabled)mCoreFragment.autoSaveState(true);
             else mCoreFragment.shutdownEmulator();
         });
-    };
+    }
     private void retro64ScheduleClosedStop(){if(BuildConfig.RETRO64_CLOSED_OFFLINE&&retro64ClosedStopped&&!retro64ProjectionPending&&!retro64ClosedClosing){retro64CloseClock.removeCallbacks(retro64CloseWhenBackground);retro64CloseClock.postDelayed(retro64CloseWhenBackground,700);}}
     private long retro64ActiveMs,retro64PreviousTick;
     private boolean retro64WasActive;
