@@ -13,6 +13,10 @@ def mediationQa = project.findProperty("retro64MediationQa") == "true"
 def homebrewReviewed = project.findProperty("retro64HomebrewReviewed") == "true"
 def closedOffline = project.findProperty("retro64ClosedOffline") == "true"
 def monetizationQa = project.findProperty("retro64MonetizationQa") == "true"
+// DISPOSABLE QA BRANCH: never allow release, bundle or other package names.
+if (project.findProperty("retro64DemoConsentFixture") != "true" || !playDistribution || !playPreflight || !monetizationQa || !testAds || productionAds || closedOffline || mediationQa || project.findProperty("retro64PreviewSuffix") != ".consent408demoqa" || gradle.startParameter.taskNames.any { it.toLowerCase().matches(".*(release|bundle|publish|upload).*") }) {
+    throw new GradleException("Disposable consent QA fixture only; release builds forbidden")
+}
 if (monetizationQa && (!playDistribution || !testAds || closedOffline || productionAds || mediationQa || playOfflineCandidate || project.findProperty("retro64FirebaseAnalytics") == "true")) throw new GradleException("Monetization QA requires Play, Google demo ads only, no live ads, no analytics or mediation")
 if (closedOffline && (!playDistribution || productionAds || testAds || mediationQa || project.findProperty("retro64FirebaseAnalytics") == "true")) throw new GradleException("Closed offline requires Play distribution and excludes all advertising and analytics SDKs")
 if (mediationQa && (!playPreflight || productionAds || testAds || playOfflineCandidate)) throw new GradleException("Mediation is dependency QA only, never live or sample ad serving")
@@ -37,6 +41,7 @@ def uploadKeyAlias = System.getenv("RETRO64_PLAY_KEY_ALIAS")
 def uploadKeyPassword = System.getenv("RETRO64_PLAY_KEY_PASSWORD")
 // This is the app's PUBLIC licensing key, never the upload signing key.
 def playBillingPublicKey = (System.getenv("RETRO64_PLAY_BILLING_PUBLIC_KEY") ?: "").trim()
+if (playBillingPublicKey) throw new GradleException("Disposable consent QA cannot use receipt licensing keys")
 if (playBillingPublicKey && !(playBillingPublicKey ==~ /[A-Za-z0-9+\/=]+/)) {
     throw new GradleException("Google Play billing licensing key must be base64")
 }

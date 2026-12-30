@@ -1252,6 +1252,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onExitFinished()
     {
         boolean capture=paulscode.android.mupen64plusae.retro.GameCaptureService.started>0||paulscode.android.mupen64plusae.retro.AudioCaptureService.started>0;
+        if(BuildConfig.DEBUG&&BuildConfig.RETRO64_MONETIZATION_QA&&getPackageName().endsWith(".consent408demoqa"))
+            Log.i("Retro64DemoQA","natural_exit_active_ms="+retro64ActiveMs+" eligible="+paulscode.android.mupen64plusae.retro.AdBreakPolicy.mayOffer(retro64ActiveMs,true,capture,paulscode.android.mupen64plusae.retro.PremiumClient.active(this),paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)));
         if(paulscode.android.mupen64plusae.retro.AdBreakPolicy.mayOffer(retro64ActiveMs,true,capture,paulscode.android.mupen64plusae.retro.PremiumClient.active(this),paulscode.android.mupen64plusae.retro.PrivacyGate.canRequestGoogleAds(this)))
             paulscode.android.mupen64plusae.retro.AdBreakLedger.offer(this);
         retro64ActiveMs=0;

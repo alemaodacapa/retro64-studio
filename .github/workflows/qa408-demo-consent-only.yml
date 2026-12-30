@@ -1,0 +1,124 @@
+name: Retro64 disposable 408 synthetic adult - actual UMP and Google demo QA
+on:
+  push:
+    branches: [qa-408-demo-consent-disposable-20261230]
+permissions:
+  contents: read
+jobs:
+  privacy-ui:
+    if: github.ref_name == 'qa-408-demo-consent-disposable-20261230'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check runner acceleration
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and native tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk ffmpeg
+          command -v ffprobe
+          ffprobe -version
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Validate closed checkpoint state transitions
+        run: |
+          mkdir -p /tmp/retro64-checkpoint-tests
+          javac -d /tmp/retro64-checkpoint-tests app/src/main/java/paulscode/android/mupen64plusae/retro/ClosedCheckpointState.java ops/tests/java/ClosedCheckpointStateTest.java
+          java -ea -cp /tmp/retro64-checkpoint-tests ClosedCheckpointStateTest
+      - name: Build isolated x86_64 Play-compatible debug preview; no live ads or payment
+        run: |
+          chmod +x gradlew
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if f and Path(f).is_file():
+                  p=Path(f)
+                  s=p.read_text()
+                  t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "x86_64"',s)
+                  if s!=t: p.write_text(t)
+          PY
+          unset RETRO64_PLAY_BILLING_PUBLIC_KEY RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          test ! -f app/google-services.json
+          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64PreviewSuffix=.consent408demoqa -Pretro64HomebrewReviewed=true -Pretro64MonetizationQa=true -Pretro64TestAds=true -Pretro64DemoConsentFixture=true --stacktrace
+          mkdir -p dist-demo
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" /tmp/retro64-demo.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging /tmp/retro64-demo.apk > dist-demo/APK-INFO.txt
+          grep -F "name='br.com.hubplayer.retro64studio.consent408demoqa'" dist-demo/APK-INFO.txt
+          grep -F "native-code: 'x86_64'" dist-demo/APK-INFO.txt
+          ! grep -F "android.permission.MANAGE_EXTERNAL_STORAGE" dist-demo/APK-INFO.txt
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('/tmp/retro64-demo.apk') as z:
+              assert not any(n.lower().endswith(('.n64','.z64','.v64')) for n in z.namelist())
+          PY
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify /tmp/retro64-demo.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree /tmp/retro64-demo.apk AndroidManifest.xml > dist-demo/MANIFEST.txt
+          grep -F 'ca-app-pub-3940256099942544~3347511713' dist-demo/MANIFEST.txt
+          ! grep -E 'MobileAdsInitProvider|androidx.work.WorkManagerInitializer|androidx.work.impl.foreground.SystemForegroundService|AD_ID|AD_SERVICES|ADSERVICES' dist-demo/MANIFEST.txt
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('/tmp/retro64-demo.apk') as z:
+              dex=[z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex')]
+              assert all(b'ca-app-pub-2515537651988762' not in x for x in dex)
+              assert any(b'ca-app-pub-3940256099942544/6300978111' in x for x in dex)
+              assert any(b'ca-app-pub-3940256099942544/2247696110' in x for x in dex)
+          PY
+      - name: Boot fresh disposable virtual phone
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64"
+          echo no | avdmanager create avd -n retro64_demo -k "system-images;android-34;google_apis;x86_64" --force
+          nohup "$ANDROID_HOME/emulator/emulator" -avd retro64_demo -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -noaudio -camera-back none -camera-front none -cores 2 -memory 3072 > /tmp/retro64-emulator.log 2>&1 &
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 0
+          adb install /tmp/retro64-demo.apk
+          adb shell cmd connectivity airplane-mode disable
+          adb shell svc wifi enable
+          adb shell svc data enable
+          adb shell settings put global stay_on_while_plugged_in 7
+          adb shell settings get global airplane_mode_on | tr -d '\r' | grep -qx '0'
+          adb shell pm grant br.com.hubplayer.retro64studio.consent408demoqa android.permission.POST_NOTIFICATIONS
+          adb shell am start -W -n br.com.hubplayer.retro64studio.consent408demoqa/paulscode.android.mupen64plusae.SplashActivity
+      - name: Actual local consent, Google HTTPS/UMP SDK, natural break and optional demo ad
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/meeq/SaveTest-N64/74235925e30d21f89e68151f554bdb577cdbcf37/savetest.z64 -o /tmp/SaveTest.z64
+          echo 'c09cb939ef802f788aaba0d09d3a8937e4989a9c9a165574d56f379c060c601a  /tmp/SaveTest.z64' | sha256sum -c
+          adb push /tmp/SaveTest.z64 /sdcard/Download/SaveTest.z64
+          python3 ops/tests/qa408_demo_admob.py
+      - name: Preserve diagnostic output if available
+        if: always()
+        run: |
+          mkdir -p dist-demo
+          if test -f /tmp/retro64-emulator.log; then cp /tmp/retro64-emulator.log dist-demo/emulator-log.txt; fi
+          timeout 12 adb logcat -b crash -d > dist-demo/crash-log.txt || true
+          adb emu kill || true
+          (cd dist-demo && find . -maxdepth 1 -type f ! -name SHA256SUMS.txt -print0 | xargs -0 -r sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Retro64-v408-disposable-consent-demo-QA-evidence
+          path: dist-demo/
+          retention-days: 7
