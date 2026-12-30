@@ -30,10 +30,47 @@ def press(n,delay=1):
  b=list(map(int,re.findall(r"\d+",n.get("bounds",""))));assert len(b)==4
  sh("input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2));time.sleep(delay)
 def tap(name=None,pattern=None,own=True,attempts=10,delay=1):press(find(name,pattern,own,attempts),delay)
-def expect_log(text,minimum=1,seconds=65):
+def scroll_find(pattern,max_swipes=7):
+ # Navigate actual preference list; never alter persisted preferences through ADB.
+ for _ in range(max_swipes+1):
+  n=find(pattern=pattern,attempts=1)
+  if n is not None:return n
+  nodes=list(ui().iter("node"))
+  rects=[]
+  for node in nodes:
+   if node.get("package")==pkg and node.get("scrollable")=="true":
+    b=list(map(int,re.findall(r"\d+",node.get("bounds",""))))
+    if len(b)==4 and b[3]-b[1]>100:rects.append(b)
+  if not rects:raise RuntimeError("No scrollable UI while looking for "+pattern)
+  x1,y1,x2,y2=max(rects,key=lambda b:(b[2]-b[0])*(b[3]-b[1]))
+  x=(x1+x2)//2
+  sh("input","swipe",str(x),str(y1+int((y2-y1)*.80)),str(x),str(y1+int((y2-y1)*.25)),"400")
+  time.sleep(.5)
+ raise RuntimeError("Could not find UI setting "+pattern)
+def choose_renderer():
+ # SaveTest specific profile only. This is not a changed product default.
+ rec=screen_start("01b-real-per-rom-graphics-profile")
+ try:
+  setting=find(name="retro64GameSettings",attempts=1)
+  if setting is not None:press(setting)
+  else:
+   tap(name="retro64SelectedTitle")
+   node=find(pattern="^(Settings|Configurações)\\s*$",attempts=2)
+   if node is None:node=scroll_find("^(Settings|Configurações)\\s*$")
+   press(node)
+  press(scroll_find("^(Emulation profile|Perfil de emulação)\\s*$"))
+  press(scroll_find("^GlideN64-Fast\\b"))
+  assert find(pattern="^GlideN64-Fast\\s*$",attempts=5) is not None, "Selected renderer not visible in actual preferences"
+  report["per_rom_renderer_ui"]="GlideN64-Fast"
+  report["previous_renderer_failure"]="Prior diagnostic run 52719947699 / artifact 18227807509: SwiftShader x86 Glide64mk2 UpdateScreen SIGSEGV; unchanged ARM64 default."
+  save()
+  sh("input","keyevent","BACK")
+  assert find(name="retro64Continue",attempts=6) is not None
+ finally:screen_end(rec)
+def expect_log(text,minimum=1,seconds=65,tag="Retro64ClosedQA:I"):
  deadline=time.time()+seconds
  while time.time()<deadline:
-  logs=adb("logcat","-d","-s","Retro64ClosedQA:I","*:S")
+  logs=adb("logcat","-d","-s",tag,"*:S")
   if logs.count(text)>=minimum:return
   time.sleep(2)
  raise RuntimeError("Real runtime evidence absent: "+text)
@@ -87,9 +124,14 @@ try:
  assert find(name="retro64Continue",attempts=15) is not None
  report["rom_import_ui"]=True;save()
 finally:screen_end(rec)
+choose_renderer()
+# Clear only synthetic emulator logs so the next assertion is for launch, not settings UI.
+adb("logcat","-c")
 rec=screen_start("02-real-media-projection-and-foreground-stop")
 try:
  tap(name="retro64Continue")
+ expect_log("emulation profile found: GlideN64-Fast",seconds=30,tag="GamePrefs:I")
+ report["per_rom_renderer_launch_log"]="GlideN64-Fast";save()
  expect_log("native frames confirmed",seconds=90)
  assert find(name="retro64GameVideo",attempts=6) is not None
  assert not fg_service("CoreService"),"Core must not be foreground"
