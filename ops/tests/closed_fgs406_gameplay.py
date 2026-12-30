@@ -2,7 +2,7 @@
 Unedited Android screenrecord captures only synthetic UI; no account/ads/network.
 Release jobs require real native frames, actual capture output and checkpoint.
 """
-import subprocess,time,re,xml.etree.ElementTree as ET,os,signal,json
+import subprocess,time,re,xml.etree.ElementTree as ET,os,signal,json,atexit
 from pathlib import Path
 out=Path("dist-demo");out.mkdir(exist_ok=True)
 pkg="br.com.hubplayer.retro64studio.offline406x86"
@@ -30,6 +30,46 @@ def press(n,delay=1):
  b=list(map(int,re.findall(r"\d+",n.get("bounds",""))));assert len(b)==4
  sh("input","tap",str((b[0]+b[2])//2),str((b[1]+b[3])//2));time.sleep(delay)
 def tap(name=None,pattern=None,own=True,attempts=10,delay=1):press(find(name,pattern,own,attempts),delay)
+def trace(stage):
+ # Synthetic only: top/resumed activity + selected diagnostic log tags; no payloads.
+ try:
+  activities=sh("dumpsys","activity","activities")
+  top="\n".join(l.strip() for l in activities.splitlines() if re.search("mResumedActivity|topResumedActivity|ResumedActivity",l))
+  logs=adb("logcat","-d","-s","GamePrefs:I","Retro64ClosedQA:I","AndroidRuntime:E","libc:F","DEBUG:F","*:S")
+  with (out/"gate-trace.txt").open("a") as f:
+   f.write("\n=== "+stage+" ===\n"+top+"\n"+logs[-24000:]+"\n")
+  return top
+ except Exception as e:
+  with (out/"gate-trace.txt").open("a") as f:f.write("\nTrace unavailable: "+stage+": "+type(e).__name__+"\n")
+  return ""
+atexit.register(trace,"final state")
+def drawer_visible():
+ # Underlying library buttons can still be returned by UIAutomator while covered.
+ # Recognize actual drawer labels unique to navigation/game drawer.
+ for n in ui().iter("node"):
+  if n.get("package")!=pkg:continue
+  val=(n.get("text","")+" "+n.get("content-desc","")).strip()
+  if re.search(r"^(Refresh ROMs|Atualizar ROMs|Usar celular como controle Bluetooth|Profiles|Perfis|Tools|Ferramentas|Escolher capa local|Resume|Retomar)(\s|$)",val,re.I):
+   b=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+   if len(b)==4 and b[2]>b[0] and b[3]>b[1]:return True
+ return False
+def close_library_drawer():
+ top=trace("before closing library drawer")
+ assert "GalleryActivity" in top,"Gallery not resumed"
+ for _ in range(3):
+  if not drawer_visible():break
+  sh("input","keyevent","BACK");time.sleep(1.2)
+ assert not drawer_visible(),"Navigation drawer still obscures library"
+ assert "GalleryActivity" in trace("library drawer closed") and find(name="retro64Continue",attempts=4) is not None
+def start_real_game():
+ close_library_drawer()
+ tap(name="retro64Continue",delay=.6)
+ deadline=time.time()+15
+ while time.time()<deadline:
+  top=trace("after Continue")
+  if "GameActivity" in top:return
+  time.sleep(.5)
+ raise RuntimeError("Continue never opened GameActivity")
 def scroll_find(pattern,max_swipes=7):
  # Navigate actual preference list; never alter persisted preferences through ADB.
  for _ in range(max_swipes+1):
@@ -64,15 +104,16 @@ def choose_renderer():
   report["per_rom_renderer_ui"]="GlideN64-Fast"
   report["previous_renderer_failure"]="Prior diagnostic run 52719947699 / artifact 18227807509: SwiftShader x86 Glide64mk2 UpdateScreen SIGSEGV; unchanged ARM64 default."
   save()
-  sh("input","keyevent","BACK")
-  assert find(name="retro64Continue",attempts=6) is not None
+  sh("input","keyevent","BACK");time.sleep(1.2)
+  close_library_drawer()
  finally:screen_end(rec)
 def expect_log(text,minimum=1,seconds=65,tag="Retro64ClosedQA:I"):
  deadline=time.time()+seconds
  while time.time()<deadline:
   logs=adb("logcat","-d","-s",tag,"*:S")
-  if logs.count(text)>=minimum:return
+  if logs.count(text)>=minimum:trace("passed log: "+text);return
   time.sleep(2)
+ trace("FAILED log gate: "+text)
  raise RuntimeError("Real runtime evidence absent: "+text)
 def screen_start(label):
  path="/sdcard/"+label+".mp4"
@@ -129,7 +170,7 @@ choose_renderer()
 adb("logcat","-c")
 rec=screen_start("02-real-media-projection-and-foreground-stop")
 try:
- tap(name="retro64Continue")
+ start_real_game()
  expect_log("emulation profile found: GlideN64-Fast",seconds=30,tag="GamePrefs:I")
  report["per_rom_renderer_launch_log"]="GlideN64-Fast";save()
  expect_log("native frames confirmed",seconds=90)
@@ -150,7 +191,7 @@ try:
   if fg_service("GameCaptureService") and find(name="retro64GameVideo",attempts=1) is not None:break
   time.sleep(2)
  else:raise RuntimeError("Actual MediaProjection FGS not observed")
- report["media_projection_foreground_observed"]=True;save()
+ report["media_projection_foreground_observed"]=True;save();trace("MediaProjection foreground established")
  time.sleep(6)
  shade()
  stop=find(pattern="^Parar|^Stop$",own=False,attempts=4)
@@ -173,12 +214,13 @@ try:
  adb("pull","/sdcard/Movies/Retro64/"+paths[-1],str(actual))
  result=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(actual)]))
  assert float(result["format"]["duration"])>=1.0 and {s["codec_type"] for s in result["streams"]}>={"video","audio"}, "Capture output invalid"
+ trace("app capture file verified")
  report["actual_app_clip"]={"valid":True,"duration_seconds":float(result["format"]["duration"]),"tracks":["video","audio"]};save()
  expect_log("checkpoint committed",seconds=60)
  report["background_checkpoint"]=True;save()
 finally:screen_end(rec)
 # Native reload from the same local ROM after actual background shutdown.
-launch();tap(name="retro64Continue");expect_log("native frames confirmed",minimum=2,seconds=90)
+launch();start_real_game();expect_log("native frames confirmed",minimum=2,seconds=90)
 report["reopened_native_session"]=True;save()
 sh("input","keyevent","HOME");time.sleep(8)
 # Actual user-initiated local export, where UI permits; do not forge a path.
@@ -206,6 +248,6 @@ try:
  time.sleep(5)
  listing=sh("find","/sdcard/Documents/Retro64-QA","-type","f").splitlines()
  assert len(listing)>0,"No actual exported file"
- report["actual_export_files"]=len(listing);save()
+ report["actual_export_files"]=len(listing);save();trace("local export verified")
 finally:screen_end(rec)
 report["complete"]=True;save()
