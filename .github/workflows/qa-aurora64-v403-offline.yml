@@ -13,17 +13,33 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          repository: alemaodacapa/hubplayer
-          github-token: ${{ github.token }}
-          run-id: 52641528616
-          name: Circuito-Aurora64-PILOTO-NAO-HOMOLOGADO
-          path: /tmp/aurora-candidate
-      - name: Verify exact owned original ROM before building
+      - name: Rebuild exact own ROM from pinned source; never download a third-party ROM
+        shell: bash
         run: |
-          cd /tmp/aurora-candidate
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y libpng-dev zlib1g-dev libsamplerate0-dev libmpc-dev libmpfr-dev libgmp-dev
+          curl --fail --location --retry 3 -o /tmp/toolchain.deb https://github.com/DragonMinded/libdragon/releases/download/toolchain-continuous-prerelease/gcc-toolchain-mips64-amd64.deb
+          echo 'fac8e6572493a66468b7d45df41b042f90b1a630ec96aa218bd5fb1f320a0a4d  /tmp/toolchain.deb' | sha256sum -c
+          sudo dpkg -i /tmp/toolchain.deb
+          export N64_INST=/opt/libdragon
+          git clone --no-checkout https://github.com/DragonMinded/libdragon.git /tmp/libdragon
+          git -C /tmp/libdragon checkout e356bf3f56f7afbf7e5246329562f145965cfdfc
+          cd /tmp/libdragon
+          sudo env N64_INST="$N64_INST" make install-mk
+          make -j2 libdragon tools
+          sudo env N64_INST="$N64_INST" make install tools-install
+          sudo mkdir -p /home/runner/work/hubplayer
+          sudo chown "$(id -u):$(id -g)" /home/runner/work/hubplayer
+          git clone --branch game-circuito-aurora64-pilot-20261230 https://github.com/alemaodacapa/hubplayer.git /home/runner/work/hubplayer/hubplayer
+          cd /home/runner/work/hubplayer/hubplayer
+          git checkout fa8cfd88f7a6edcb5ffa40cb1030c0349cad28e0
+          cd games/circuito-aurora64
+          make -j2
+          sha256sum circuito-aurora64.z64
           echo '9546298cf8bb36c588f005a5e151958c0b30c5a70f462b90cb95ba1e56b98c86  circuito-aurora64.z64' | sha256sum -c
+          mkdir -p /tmp/aurora-candidate
+          cp circuito-aurora64.z64 /tmp/aurora-candidate/
       - name: Check runner acceleration
         run: |
           set -euo pipefail
