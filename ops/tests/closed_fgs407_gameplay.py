@@ -203,23 +203,51 @@ def await_checkpoint_load(pids,seconds=60):
   time.sleep(2)
  raise RuntimeError("No native LOADCOMPLETE result on restored process")
 def rotate_and_restore():
- before=ui().get("rotation","0")
- target="1" if before=="0" else "0"
+ before=ui().get("rotation")
+ assert before in ("0","1","2","3"),"Initial display rotation not observable"
+ emulation_process=pkg+":EmulationProcess"
+ before_pids=sh("pidof",emulation_process).strip()
+ assert before_pids and service_record("CoreService") is not None
+ # FULL_SENSOR activity needs an actual virtual-device rotation.
+ # The emulator console rotates the device physically (not user_rotation).
+ def rotate():
+  response=adb("emu","rotate")
+  assert re.search(r"(?m)^OK\s*$",response),"Emulator rejected rotate: "+response
+ def wait_rotation(allowed,seconds=12):
+  deadline=time.monotonic()+seconds
+  while time.monotonic()<deadline:
+   try:
+    current=ui().get("rotation")
+    if current in allowed:return current
+   except (ET.ParseError,subprocess.SubprocessError):pass
+   time.sleep(.5)
+  return None
+ landscape=before in ("1","3")
+ target=("0","2") if landscape else ("1","3")
+ changed=None;rotations=0
  try:
-  sh("settings","put","system","user_rotation",target);time.sleep(2)
-  for _ in range(8):
-   if ui().get("rotation")==target:break
-   time.sleep(.7)
-  else:raise RuntimeError("Actual AVD rotation did not occur")
-  assert "GameActivity" in trace("rotation observed")
+  # Virtual rotate increments vary by console version; bound attempts.
+  for _ in range(4):
+   rotate();rotations+=1
+   changed=wait_rotation(target)
+   if changed is not None:break
+  assert changed is not None,"Actual AVD console rotation did not occur"
+  assert "GameActivity" in trace("rotation observed "+before+" -> "+changed)
+  assert service_record("CoreService") is not None and not fg_service("CoreService"),"Core not retained while rotating"
  finally:
-  sh("settings","put","system","user_rotation",before);time.sleep(2)
- for _ in range(8):
-  if ui().get("rotation")==before:break
-  time.sleep(.7)
- else:raise RuntimeError("AVD did not restore prior rotation")
+  restored=wait_rotation((before,),seconds=2)
+  if rotations:
+   for _ in range(8):
+    if restored==before:break
+    rotate()
+    restored=wait_rotation((before,))
+ assert restored==before,"AVD did not restore original rotation"
  assert find(name="retro64GameVideo",attempts=6) is not None
- assert not fg_service("CoreService")
+ assert sh("pidof",emulation_process).strip()==before_pids,"Native session process changed during rotation"
+ assert service_record("CoreService") is not None and not fg_service("CoreService")
+ assert not fg_service("GameCaptureService")
+ report["rotation_observed"]={"before":before,"changed":changed,"restored":restored,"native_process_retained":True}
+ trace("virtual device rotation restored")
 def screen_start(label):
  path="/sdcard/"+label+".mp4"
  sh("rm","-f",path)
