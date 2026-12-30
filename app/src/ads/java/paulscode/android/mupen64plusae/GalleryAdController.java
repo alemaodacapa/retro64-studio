@@ -25,30 +25,34 @@ final class GalleryAdController {
         }
         if(retro64ConsentRequested){retro64RefreshAds(retro64UmpInfo);return;}
         retro64ConsentRequested=true;retro64UmpSettled=false;
-        com.google.android.ump.ConsentInformation info=com.google.android.ump.UserMessagingPlatform.getConsentInformation(activity);
+        final com.google.android.ump.ConsentInformation info;
+        try{info=com.google.android.ump.UserMessagingPlatform.getConsentInformation(activity);}
+        catch(RuntimeException|LinkageError unavailable){retro64UmpSettled=false;retro64UmpInfo=null;retro64RefreshAds(null);return;}
         retro64UmpInfo=info;
         View privacy=activity.findViewById(R.id.retro64Privacy);
         if(privacy!=null)privacy.setOnClickListener(v->{
             if(retro64AdsAllowed()&&retro64UmpInfo==info&&retro64UmpSettled){
                 retro64UmpSettled=false;clearBanner();clearHouse();
-                com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(activity,error->{
+                try{com.google.android.ump.UserMessagingPlatform.showPrivacyOptionsForm(activity,error->{
                     if(retro64UmpInfo!=info)return;
                     retro64UmpSettled=error==null;retro64RefreshAds(info);
-                });
+                });}catch(RuntimeException|LinkageError unavailable){retro64UmpSettled=false;retro64RefreshAds(info);}
             }
         });
-        info.requestConsentInfoUpdate(activity,new com.google.android.ump.ConsentRequestParameters.Builder().build(),
+        try{info.requestConsentInfoUpdate(activity,new com.google.android.ump.ConsentRequestParameters.Builder().build(),
             ()->{
                 if(activity.isFinishing()||activity.isDestroyed()||!retro64AdsAllowed()||retro64UmpInfo!=info)return;
-                com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,error->{
+                try{com.google.android.ump.UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity,error->{
                     if(retro64UmpInfo!=info)return;
                     retro64UmpSettled=error==null;retro64RefreshAds(info);
-                });
+                });}catch(RuntimeException|LinkageError unavailable){retro64UmpSettled=false;retro64RefreshAds(info);}
             },
-            error->{if(retro64UmpInfo==info){retro64UmpSettled=false;retro64RefreshAds(info);}});
+            error->{if(retro64UmpInfo==info){retro64UmpSettled=false;retro64RefreshAds(info);}});}
+        catch(RuntimeException|LinkageError unavailable){retro64UmpSettled=false;retro64RefreshAds(info);}
         retro64RefreshAds(info);
     }
     void clearBanner(){
+        AdsWorkManagerGate.stop(activity);
         retro64AdEpoch++;
         retro64AdAttempted=false;
         if(retro64Native!=null){retro64Native.destroy();retro64Native=null;}
@@ -94,9 +98,11 @@ final class GalleryAdController {
             clearBanner();return;
         }
         if(retro64Native!=null||retro64Banner!=null||retro64AdLoading||retro64AdAttempted)return;
+        // Current UMP, verified adult, local opt-in and natural-break guards passed.
+        if(!AdsWorkManagerGate.prepare(activity)){clearBanner();return;}
         retro64AdLoading=true;retro64AdAttempted=true;
         int epoch=++retro64AdEpoch;
-        com.google.android.gms.ads.MobileAds.initialize(activity,status->activity.runOnUiThread(()->{
+        try{com.google.android.gms.ads.MobileAds.initialize(activity,status->activity.runOnUiThread(()->{
             if(!retro64CanLoad(epoch,info)){if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}
             // Reserve the larger native format only when enough height remains for the game collection.
             android.app.ActivityManager memory=activity.getSystemService(android.app.ActivityManager.class);
@@ -121,7 +127,7 @@ final class GalleryAdController {
                         }
                     }).build().loadAd(new com.google.android.gms.ads.AdRequest.Builder().build());
             }catch(RuntimeException unavailable){retro64LoadBanner(slot,epoch,info);}
-        }));
+        }));}catch(RuntimeException|LinkageError unavailable){clearBanner();}
     }
     private void retro64LoadBanner(android.widget.FrameLayout slot,int epoch,com.google.android.ump.ConsentInformation info){
         if(!retro64CanLoad(epoch,info)){if(epoch==retro64AdEpoch)retro64AdLoading=false;return;}

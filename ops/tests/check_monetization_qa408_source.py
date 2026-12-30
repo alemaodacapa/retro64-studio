@@ -25,4 +25,11 @@ assert "instanceof paulscode.android.mupen64plusae.game.GameActivity" in bill
 manifest=Path("app/src/play/AndroidManifest.xml").read_text()
 assert 'android:name="com.google.android.gms.ads.MobileAdsInitProvider" tools:node="remove"' in manifest
 assert 'android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" tools:node="remove"' in manifest
-print("Exact v407 Play lifecycle retained, real purchase/consent/premium suppression static guards passed.")
+assert 'android:name="androidx.work.WorkManagerInitializer" tools:node="remove"' in manifest
+assert 'android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove"' in manifest
+assert ads.index("!retro64UmpSettled||!info.canRequestAds()") < ads.index("AdsWorkManagerGate.prepare(activity)") < ads.index("MobileAds.initialize(activity")
+assert "AdsWorkManagerGate.stop(activity)" in ads
+gate=Path("app/src/ads/java/paulscode/android/mupen64plusae/AdsWorkManagerGate.java").read_text()
+assert gate.index("PrivacyGate.canRequestGoogleAds(c)") < gate.index("WorkManager.initialize(")
+assert "cancelAllWork()" in gate and "getAllPendingJobs()" in gate
+print("Exact v407 Play lifecycle retained, real purchase/consent/premium suppression and WorkManager startup gates passed.")

@@ -212,7 +212,7 @@ jobs:
           ! grep -E 'com.google.ads.mediation:|com.google.firebase:firebase-analytics' dist/DEPENDENCIES.txt
           grep -F 'com.android.vending.BILLING' dist/APK-PERMISSIONS.txt
           ! grep -E 'AD_ID|AD_SERVICES|ADSERVICES' dist/APK-PERMISSIONS.txt
-          ! grep -F 'MobileAdsInitProvider' dist/MANIFEST.txt
+          ! grep -E 'MobileAdsInitProvider|androidx.work.WorkManagerInitializer|androidx.work.impl.foreground.SystemForegroundService|androidx.work.impl.diagnostics.DiagnosticsReceiver' dist/MANIFEST.txt
           grep -F 'ca-app-pub-3940256099942544~3347511713' dist/MANIFEST.txt
           python3 - <<'PY'
           import zipfile

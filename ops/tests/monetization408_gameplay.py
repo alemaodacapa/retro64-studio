@@ -278,6 +278,14 @@ def service_record(name):
 def fg_service(name):
  block=service_record(name)
  return block is not None and ("isForeground=true" in block or re.search(r"foregroundId=[1-9]\d*\b",block) is not None)
+def verify_no_ad_work(stage):
+ # Fresh synthetic device; no SDK jobs or WorkManager DB before age/consent.
+ dbs=adb("shell",f"run-as {pkg} find . -name '*workdb*'").strip()
+ assert not dbs,"WorkManager database unexpectedly created"
+ jobs=sh("dumpsys","jobscheduler")
+ matching=[line for line in jobs.splitlines() if pkg in line and "androidx.work.impl.background.systemjob.SystemJobService" in line]
+ assert not matching,"Unexpected Ads WorkManager job for this test app"
+ report[stage]={"workdb_absent":True,"work_job_count":len(matching)};save()
 def launch():
  sh("am","start","-W","-n",pkg+"/paulscode.android.mupen64plusae.SplashActivity")
  assert find(name="retro64Home") is not None
@@ -286,6 +294,7 @@ tap(pattern="^Prefiro não informar")
 tap(pattern="^Continuar")
 assert find(name="retro64Home") is not None
 report["privacy_initial"]=True;save()
+verify_no_ad_work("before_game_unknown_age")
 # Actual UI: undisclosed age cannot enable ads or access external checkout.
 rec=screen_start("00-real-qa-premium-unavailable")
 try:
@@ -573,4 +582,5 @@ try:
  save()
 finally:screen_end(rec)
 assert "checkpoint failure:" not in adb("logcat","-d","-s","Retro64ClosedQA:I","*:S"),"Observed real checkpoint failure"
+verify_no_ad_work("after_game_unknown_age")
 report["complete"]=True;save()

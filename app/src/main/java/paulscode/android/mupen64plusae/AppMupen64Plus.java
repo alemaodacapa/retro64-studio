@@ -40,6 +40,9 @@ public class AppMupen64Plus extends Application
             if(processes!=null)for(android.app.ActivityManager.RunningAppProcessInfo process:processes)
                 if(process.pid==android.os.Process.myPid()){name=process.processName;break;}
         }
-        if(name==null||getPackageName().equals(name))paulscode.android.mupen64plusae.retro.PrivacyGate.clearStoreSignalAtAppStart(this);
+        if(name==null||getPackageName().equals(name)){
+            paulscode.android.mupen64plusae.retro.PrivacyGate.clearStoreSignalAtAppStart(this);
+            AdsWorkManagerGate.resetOnStart(this);
+        }
     }
 }

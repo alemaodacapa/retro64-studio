@@ -12,6 +12,15 @@
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_TOPICS" tools:node="remove" />
     <application android:requestLegacyExternalStorage="false" android:usesCleartextTraffic="false" tools:replace="android:requestLegacyExternalStorage">
         <provider android:name="com.google.android.gms.ads.MobileAdsInitProvider" tools:node="remove" />
+        <!-- Ads API v24.9 pulls WorkManager 2.7. Disable its automatic startup. -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove" />
+        </provider>
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
+        <receiver android:name="androidx.work.impl.diagnostics.DiagnosticsReceiver" tools:node="remove" />
+        <service android:name="androidx.work.impl.background.systemjob.SystemJobService" android:enabled="false" tools:replace="android:enabled" />
+        <service android:name="androidx.work.impl.background.systemalarm.SystemAlarmService" android:enabled="false" tools:replace="android:enabled" />
+        <receiver android:name="androidx.work.impl.background.systemalarm.RescheduleReceiver" android:enabled="false" tools:replace="android:enabled" />
         <service android:name="paulscode.android.mupen64plusae.jni.CoreService" tools:remove="android:foregroundServiceType" />
         <service android:name="paulscode.android.mupen64plusae.task.SyncProgramsJobService" tools:remove="android:foregroundServiceType" />
         <!-- The Play edition supports local Bluetooth controllers, not legacy unauthenticated IP netplay or remote achievements. -->

@@ -39,12 +39,21 @@ def normalized_fgs(raw):
 # SDK services may be present, but must never acquire any FGS type.
 sdk_services={"com.google.android.gms.ads.AdService",
               "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery",
-              "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"}
+              "com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService",
+              "androidx.work.impl.background.systemalarm.SystemAlarmService",
+              "androidx.work.impl.background.systemjob.SystemJobService",
+              "androidx.room.MultiInstanceInvalidationService"}
 actual_services={}
 for n in app.findall("service"):
     name=n.get(ANDROID+"name")
     raw=n.get(ANDROID+"foregroundServiceType")
     assert (name in expected_services or name in sdk_services) and name not in actual_services,("Unexpected or duplicate service",name)
+    if name=="androidx.work.impl.background.systemjob.SystemJobService":
+        assert n.get(ANDROID+"permission")=="android.permission.BIND_JOB_SERVICE" and n.get(ANDROID+"enabled")=="false" and n.get(ANDROID+"exported")=="true",name
+    elif name in sdk_services:
+        assert n.get(ANDROID+"exported","false")=="false",name
+    if name=="androidx.work.impl.background.systemalarm.SystemAlarmService":
+        assert n.get(ANDROID+"enabled")=="false",name
     actual_services[name]=normalized_fgs(raw)
     assert actual_services[name]==expected_services.get(name),(name,raw,actual_services[name],expected_services.get(name))
 assert {k:v for k,v in actual_services.items() if k in expected_services}==expected_services,("Missing service",sorted(set(expected_services)-set(actual_services)))
@@ -55,7 +64,7 @@ assert app.get(ANDROID+"debuggable","false")=="false"
 assert app.get(ANDROID+"requestLegacyExternalStorage")=="false"
 assert app.get(ANDROID+"usesCleartextTraffic")=="false"
 components={n.get(ANDROID+"name","") for n in app if n.tag in ("activity","service","receiver")}
-for forbidden in ("RetroAchievementsHostOverrideReceiver","NetplayPrefsActivity","RetroAchievementsPrefsActivity","NetplayService"):
+for forbidden in ("SystemForegroundService","DiagnosticsReceiver","RetroAchievementsHostOverrideReceiver","NetplayPrefsActivity","RetroAchievementsPrefsActivity","NetplayService"):
     assert not any(c.endswith("."+forbidden) for c in components), forbidden
 metadata={x.get(ANDROID+"name"):x.get(ANDROID+"value") for x in app.findall("meta-data")}
 assert metadata["retro64_direct_checkout"]=="false"
