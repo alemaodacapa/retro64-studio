@@ -23,6 +23,11 @@ package paulscode.android.mupen64plusae.profile;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.view.View;
+import android.widget.ListView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AlertDialog;
 
 import androidx.activity.result.ActivityResultLauncher;
 
@@ -87,6 +92,36 @@ public class ManageEmulationProfilesActivity extends ManageProfilesActivity
         Intent intent = new Intent( this, EmulationProfileActivity.class );
         intent.putExtra( ActivityHelper.Keys.PROFILE_NAME, profile.name );
         launcher.launch(intent);
+    }
+
+    /** Selecting a rendering profile is distinct from copying/renaming its definition. */
+    @Override
+    protected void onListItemClick(ListView list, View view, int position, long id)
+    {
+        final Object entry = list.getItemAtPosition(position);
+        if (!(entry instanceof Profile)) {
+            super.onListItemClick(list, view, position, id);
+            return;
+        }
+        final Profile profile = (Profile) entry;
+        final String name = profile.getName();
+        final boolean active = name.equals(getDefaultProfile());
+        new AlertDialog.Builder(this)
+                .setTitle(name)
+                .setMessage(active
+                        ? R.string.retro64_profile_active_message
+                        : R.string.retro64_profile_apply_message)
+                .setPositiveButton(R.string.retro64_profile_apply, (dialog, which) -> {
+                    putDefaultProfile(name);
+                    refreshList();
+                    Toast.makeText(this,
+                            getString(R.string.retro64_profile_applied, name),
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNeutralButton(R.string.profile_manage_profiles, (dialog, which) ->
+                        super.onListItemClick(list, view, position, id))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     @Override

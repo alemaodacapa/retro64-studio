@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="retro64_profile_apply">Use as default</string>
+    <string name="retro64_profile_apply_message">Apply this rendering profile to games using the global default. Start the game again to use the new settings. Individual game profiles are preserved.</string>
+    <string name="retro64_profile_active_message">This profile is already the global default. Games with individual profiles retain their own settings.</string>
+    <string name="retro64_profile_applied">Default profile selected: %1$s</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="retro64_profile_apply">Usar como padrão</string>
+    <string name="retro64_profile_apply_message">Aplica este perfil gráfico aos jogos que usam o padrão global. Inicie o jogo novamente para usar a configuração. Perfis individuais serão preservados.</string>
+    <string name="retro64_profile_active_message">Este perfil já é o padrão global. Jogos com perfis individuais mantêm suas configurações.</string>
+    <string name="retro64_profile_applied">Perfil padrão selecionado: %1$s</string>
+</resources>
