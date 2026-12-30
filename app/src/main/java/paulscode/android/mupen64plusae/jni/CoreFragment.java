@@ -146,6 +146,7 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
 
         //Service connection for the progress dialog
         ServiceConnection mServiceConnection;
+        Context mClosedAppContext;
         CoreService.LocalBinder mBinder;
 
         GamePrefs mGamePrefs = null;
@@ -262,6 +263,14 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
             e.printStackTrace();
         }
 
+        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE){
+            final DataViewModel vm=mViewModel;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+                if(vm.mClosedAppContext!=null&&vm.mServiceConnection!=null)try{vm.mClosedAppContext.unbindService(vm.mServiceConnection);}catch(IllegalArgumentException ignored){}
+                vm.mServiceConnection=null;vm.mBinder=null;vm.mIsRunning=false;
+                if(vm.mCurrentFragment!=null)vm.mCurrentFragment.mCoreService=null;
+            });
+        }
         mCoreService = null;
     }
 
@@ -451,6 +460,7 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
         params.setVideoRenderHeight(mViewModel.mVideoRenderHeight);
         params.setUsingNetplay(mViewModel.mUsingNetplay);
 
+        if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE)mViewModel.mClosedAppContext=activity.getApplicationContext();
         ActivityHelper.startCoreService(activity.getApplicationContext(), mViewModel.mServiceConnection, params);
     }
 
@@ -841,6 +851,11 @@ public class CoreFragment extends Fragment implements CoreServiceListener, CoreS
             mCoreService.loadState(file);
         }
     }
+
+    public void quiesceClosedBackground(){if(mCoreService!=null)mCoreService.quiesceClosedBackground();}
+    public void cancelClosedBackground(){if(mCoreService!=null)mCoreService.cancelClosedBackground();}
+    public void requestClosedExit(boolean explicit){if(mCoreService!=null)mCoreService.requestClosedExit(explicit);}
+    public boolean closedCheckpointBusy(){return mCoreService!=null&&mCoreService.closedCheckpointBusy();}
 
     public void autoSaveState(boolean shutdownOnFinish)
     {

@@ -178,8 +178,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             if(!mCoreFragment.isRunning()&&!mCoreFragment.isShuttingDown())return; // the core-start callback retries if needed
             retro64ClosedClosing=true;
             if(mCoreFragment.isShuttingDown())return;
-            if(mGlobalPrefs.maxAutoSaves!=0&&!mIsNetplayEnabled)mCoreFragment.autoSaveState(true);
-            else mCoreFragment.shutdownEmulator();
+            mCoreFragment.requestClosedExit(false);
         });
     }
     private void retro64ScheduleClosedStop(){if(BuildConfig.RETRO64_CLOSED_OFFLINE&&retro64ClosedStopped&&!retro64ProjectionPending&&!retro64ClosedClosing){retro64CloseClock.removeCallbacks(retro64CloseWhenBackground);retro64CloseClock.postDelayed(retro64CloseWhenBackground,700);}}
@@ -191,8 +190,14 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private final Runnable retro64Tick=new Runnable(){public void run(){
         View counter=findViewById(R.id.retro64GameCounter);if(counter==null)return;
         long v=paulscode.android.mupen64plusae.retro.GameCaptureService.started,a=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
-        ((android.widget.Button)findViewById(R.id.retro64GameVideo)).setText(v>0?"■ Vídeo":"● Vídeo");
-        ((android.widget.Button)findViewById(R.id.retro64GameAudio)).setText(a>0?"■ Áudio":"● Áudio");
+        android.widget.Button videoButton=findViewById(R.id.retro64GameVideo);
+        android.widget.Button audioButton=findViewById(R.id.retro64GameAudio);
+        boolean busy=retro64ProjectionPending || (BuildConfig.RETRO64_CLOSED_OFFLINE
+                && (paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()||(mCoreFragment!=null&&mCoreFragment.closedCheckpointBusy())));
+        videoButton.setText(v>0?"■ Parar":"● Vídeo");
+        audioButton.setText(a>0?"■ Parar":"● Áudio");
+        videoButton.setEnabled(v>0 || (a==0 && !busy));
+        audioButton.setEnabled(a>0 || (v==0 && !busy));
         long now=android.os.SystemClock.elapsedRealtime();
         boolean active=retro64Foreground&&!retro64EditingControls&&mDrawerLayout!=null&&!mDrawerLayout.isDrawerOpen(GravityCompat.START)&&retro64LastFrame>0&&now-retro64LastFrame<1500&&v==0&&a==0;
         retro64ActiveMs=paulscode.android.mupen64plusae.retro.AdBreakPolicy.accrue(retro64ActiveMs,retro64PreviousTick,now,retro64WasActive,active);
@@ -209,14 +214,29 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     private void retro64StartCapture(int mode){
         if(android.os.Build.VERSION.SDK_INT<29){android.widget.Toast.makeText(this,"Captura interna exige Android 10+",0).show();return;}
         long video=paulscode.android.mupen64plusae.retro.GameCaptureService.started,audio=paulscode.android.mupen64plusae.retro.AudioCaptureService.started;
+        if(retro64ProjectionPending || retro64ClosedClosing || (BuildConfig.RETRO64_CLOSED_OFFLINE&&mCoreFragment!=null&&mCoreFragment.closedCheckpointBusy()))return;
         if(video>0||audio>0){
+            if((mode==1 && video==0)||(mode==2 && audio==0))return;
             if(video>0)startService(new Intent(this,paulscode.android.mupen64plusae.retro.GameCaptureService.class).setAction(paulscode.android.mupen64plusae.retro.GameCaptureService.STOP));
             if(audio>0)startService(new Intent(this,paulscode.android.mupen64plusae.retro.AudioCaptureService.class).setAction("STOP"));
             return;
         }
         if(BuildConfig.RETRO64_CLOSED_OFFLINE&&paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy())return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(mode==1?"Gravar vídeo do jogo?":"Gravar áudio do jogo?")
+                .setMessage("O Android vai pedir autorização para gravar a tela. Se houver opção, escolha apenas o emulador. "
+                        + "Toque em Parar para salvar no celular. O arquivo só será enviado se você decidir compartilhá-lo.")
+                .setNegativeButton("Cancelar",null)
+                .setPositiveButton("Continuar",(dialog,which)->retro64ConfirmCapture(mode))
+                .show();
+    }
+    private void retro64ConfirmCapture(int mode){
+        if(isFinishing() || isDestroyed() || retro64ProjectionPending || retro64ClosedClosing)return;
+        if(paulscode.android.mupen64plusae.retro.GameCaptureService.started>0
+                || paulscode.android.mupen64plusae.retro.AudioCaptureService.started>0
+                || (BuildConfig.RETRO64_CLOSED_OFFLINE && paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()))return;
         retro64CaptureMode=mode;
-        retro64ProjectionPending=BuildConfig.RETRO64_CLOSED_OFFLINE;
+        retro64ProjectionPending=true;
         if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},RETRO64_AUDIO_PERMISSION);return;}
         retro64Projection();
     }
@@ -961,7 +981,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
             }
 
             if (fps > 0) {
-                if(BuildConfig.RETRO64_CLOSED_OFFLINE&&!retro64FrameLogged){retro64FrameLogged=true;Log.i("Retro64ClosedQA","native frames confirmed");}
+                if(BuildConfig.RETRO64_CLOSED_OFFLINE&&BuildConfig.DEBUG&&!retro64FrameLogged){retro64FrameLogged=true;Log.i("Retro64ClosedQA","native frames confirmed");}
                 mFpsOverlay.onFpsChanged(fps);
                 currentFps = fps;
             }
@@ -1009,6 +1029,9 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     public void onResume()
     {
         super.onResume();retro64ClosedStopped=false;retro64CloseClock.removeCallbacks(retro64CloseWhenBackground);retro64Foreground=true;retro64StableSince=0;retro64CheckpointAt=android.os.SystemClock.elapsedRealtime();
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE&&mCoreFragment!=null&&!mCoreFragment.isShuttingDown()){
+            retro64ClosedClosing=false;mCoreFragment.cancelClosedBackground();
+        }
         retro64GameAds();
         paulscode.android.mupen64plusae.retro.PremiumClient.watch(this,this::retro64GameAds);
         Log.i(TAG, "onResume");
@@ -1060,6 +1083,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
     @Override
     public void onSaveInstanceState( Bundle savedInstanceState )
     {
+        savedInstanceState.putBoolean("retro64_capture_pending",retro64ProjectionPending);
+        savedInstanceState.putInt("retro64_capture_mode",retro64CaptureMode);
         savedInstanceState.putBoolean(STATE_DRAWER_OPEN, mDrawerOpenState);
         savedInstanceState.putInt(STATE_CURRENT_FPS, currentFps);
 
@@ -1078,12 +1103,14 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         //on a shutdown
         if(!this.isChangingConfigurations() && mCoreFragment != null)
         {
-            if(mGlobalPrefs.maxAutoSaves != 0 && !mIsNetplayEnabled)
-            {
-                mCoreFragment.autoSaveState(false);
+            if(BuildConfig.RETRO64_CLOSED_OFFLINE){
+                // System recording consent is temporary; never queue an autosave then pause.
+                if(retro64ProjectionPending)mCoreFragment.pauseEmulator();
+                else mCoreFragment.quiesceClosedBackground();
+            }else{
+                if(mGlobalPrefs.maxAutoSaves != 0 && !mIsNetplayEnabled)mCoreFragment.autoSaveState(false);
+                mCoreFragment.pauseEmulator();
             }
-
-            mCoreFragment.pauseEmulator();
         }
 
         if (mSensorController != null) {
@@ -2183,6 +2210,15 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         {
             if (mNetplayFragment != null) {
                 mNetplayFragment.onFinish();
+            }
+
+            if(BuildConfig.RETRO64_CLOSED_OFFLINE){
+                // Keep the service-owned close alive while capture drains; never kill mid-file.
+                final CoreFragment closingCore=mCoreFragment;
+                retro64ClosedClosing=true;
+                closingCore.quiesceClosedBackground();
+                paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.drainThen(()->closingCore.requestClosedExit(true));
+                finishActivity();return;
             }
 
             //Generate auto save file

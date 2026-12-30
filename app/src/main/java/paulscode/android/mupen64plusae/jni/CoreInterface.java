@@ -793,12 +793,12 @@ class CoreInterface
         mMupen64PlusLibrary.CoreDoCommand(CoreTypes.m64p_command.M64CMD_STATE_LOAD.ordinal(), 0, parameterPointer);
     }
 
-    void emuSaveFile( String filename )
+    int emuSaveFile( String filename )
     {
         byte[] bytes = filename.getBytes(Charset.defaultCharset());
         Pointer parameterPointer = new Memory(bytes.length + 1);
         parameterPointer.setString(0, filename);
-        mMupen64PlusLibrary.CoreDoCommand(CoreTypes.m64p_command.M64CMD_STATE_SAVE.ordinal(), 1, parameterPointer);
+        return mMupen64PlusLibrary.CoreDoCommand(CoreTypes.m64p_command.M64CMD_STATE_SAVE.ordinal(), 1, parameterPointer);
     }
 
     void emuScreenshot()

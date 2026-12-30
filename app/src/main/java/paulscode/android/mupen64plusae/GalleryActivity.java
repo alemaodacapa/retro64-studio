@@ -851,6 +851,7 @@ public class GalleryActivity extends AppCompatActivity implements GameSidebarAct
         Log.i("GalleryActivity", "onResume");
 
         super.onResume();
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE){java.io.File failed=new java.io.File(getFilesDir(),"retro64-checkpoint-failed");if(failed.isFile()&&failed.delete())android.widget.Toast.makeText(this,"Último salvamento não confirmado. Salvamentos anteriores foram mantidos.",android.widget.Toast.LENGTH_LONG).show();}
         retro64Ads.resume();
         if(!retro64PrivacyStarted){retro64PrivacyStarted=true;paulscode.android.mupen64plusae.retro.PrivacyGate.ensure(this,this::retro64PrivacyChanged);}
         retro64RefreshEntitlement();

@@ -56,6 +56,9 @@ import paulscode.android.mupen64plusae.R;
 
 import java.io.BufferedReader;
 import java.io.File;
+import paulscode.android.mupen64plusae.BuildConfig;
+import paulscode.android.mupen64plusae.retro.ClosedCheckpointState;
+import paulscode.android.mupen64plusae.input.AbstractController;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.ArrayList;
@@ -257,8 +260,9 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
     {
         Log.e(TAG, "resume emulator");
 
-        if(!mIsShuttingDown)
+        if(!mIsShuttingDown&&!(BuildConfig.RETRO64_CLOSED_OFFLINE&&mClosedQuiesced))
         {
+            if(BuildConfig.RETRO64_CLOSED_OFFLINE){if(mSaveOperation!=null)mClosedResumeDuringSave=true;mClosedDeferredPause=false;if(mGlobalPrefs!=null)mCoreInterface.setVolume(mGlobalPrefs.audioVolume);}
             Log.e(TAG, "Actually resume emulator");
 
             mIsPaused = false;
@@ -269,13 +273,70 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
     }
 
     // All native save requests share the same completion callback. Never overlap them.
-    private SaveOperation mSaveOperation;
+    private volatile SaveOperation mSaveOperation;
+    private final ClosedCheckpointState mClosedCheckpoint=new ClosedCheckpointState();
+    private volatile boolean mClosedQuiesced,mClosedFailure;
+    private boolean mClosedWasPaused,mClosedDeferredPause,mClosedResumeDuringSave;
+    private int mClosedSaveSequence;
+    private void closedTrace(String event){if(BuildConfig.RETRO64_CLOSED_OFFLINE&&BuildConfig.DEBUG)Log.i("Retro64ClosedQA",event+" ms="+android.os.SystemClock.elapsedRealtime());}
+    private File closedFailureFile(){return new File(getFilesDir(),"retro64-checkpoint-failed");}
+    private void closedMarkFailure(String reason){
+        mClosedFailure=true;closedTrace("checkpoint failure: "+reason);
+        try{closedFailureFile().createNewFile();}catch(IOException ignored){}
+        new Handler(Looper.getMainLooper()).post(()->android.widget.Toast.makeText(this,"Último salvamento não confirmado. Salvamentos anteriores foram mantidos.",android.widget.Toast.LENGTH_LONG).show());
+    }
+    private void closedMuteAndNeutral(){
+        mCoreInterface.setVolume(0);
+        if(!mUseRaphnetDevicesIfAvailable&&mCoreInterface.emuGetState()!=CoreTypes.m64p_emu_state.M64EMU_STOPPED)for(int i=0;i<4;i++)NativeInput.setState(i,new boolean[AbstractController.NUM_N64_BUTTONS],0,0,false);
+    }
+    void quiesceClosedBackground(){
+        if(!BuildConfig.RETRO64_CLOSED_OFFLINE||mUsingNetplay||!mIsRunning||mIsShuttingDown)return;
+        if(!mClosedQuiesced){mClosedWasPaused=mIsPaused||mCoreInterface.emuGetState()==CoreTypes.m64p_emu_state.M64EMU_PAUSED;mClosedQuiesced=true;mClosedCheckpoint.quiesce();closedMuteAndNeutral();closedTrace("background quiesced");}
+        // No native pause while a save job is awaiting its interrupt callback.
+        if(mSaveOperation==null&&mCoreInterface.emuGetState()!=CoreTypes.m64p_emu_state.M64EMU_STOPPED){mIsPaused=true;mCoreInterface.emuPause();}
+    }
+    private void closedRestore(){
+        if(!mClosedQuiesced||mClosedCheckpoint.isBackground()||mClosedCheckpoint.isStopping())return;
+        mClosedQuiesced=false;mClosedDeferredPause=false;mClosedResumeDuringSave=false;mIsPaused=mClosedWasPaused;mCoreInterface.setVolume(mGlobalPrefs==null?100:mGlobalPrefs.audioVolume);
+        if(mClosedWasPaused)mCoreInterface.emuPause();else mCoreInterface.emuResume();
+        closedTrace("background close canceled");
+    }
+    void cancelClosedBackground(){
+        if(!BuildConfig.RETRO64_CLOSED_OFFLINE||!mClosedQuiesced||mIsShuttingDown)return;
+        if(mClosedCheckpoint.resume()&&mSaveOperation==null)closedRestore();
+    }
+    boolean closedCheckpointBusy(){return BuildConfig.RETRO64_CLOSED_OFFLINE&&mClosedQuiesced;}
+    private void closedResumeForSave(){
+        // Native state saves execute at a core interrupt, which cannot advance in pause_loop.
+        mIsPaused=false;closedMuteAndNeutral();mCoreInterface.emuResume();
+    }
+    void requestClosedExit(boolean explicit){
+        if(!BuildConfig.RETRO64_CLOSED_OFFLINE)return;
+        if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(()->requestClosedExit(explicit));return;}
+        if(mIsShuttingDown||mClosedCheckpoint.isStopping())return;
+        quiesceClosedBackground();mClosedCheckpoint.request(explicit);closedTrace(explicit?"explicit close requested":"background close requested");
+        closedProceed();
+    }
+    private void closedProceed(){
+        if(!mClosedCheckpoint.requestPending())return;
+        if(mSaveOperation!=null){closedResumeForSave();return;}
+        if(mGlobalPrefs!=null&&mGlobalPrefs.maxAutoSaves==0){mClosedCheckpoint.stopWithoutFinal();shutdownEmulator();return;}
+        if(mGameDataManager==null||mUsingNetplay||mSaveUnavailable||mCoreInterface.emuGetState()==CoreTypes.m64p_emu_state.M64EMU_STOPPED){
+            closedMarkFailure("core/save unavailable");mClosedCheckpoint.stopWithoutFinal();shutdownEmulator();return;
+        }
+        if(!mClosedCheckpoint.beginFinal())return;
+        closedResumeForSave();
+        final String path=mGameDataManager.getAutoSaveFileName();
+        beginSave(path,true,()->{RetroAchievementsManager.saveProgress(path);int result=mCoreInterface.emuSaveFile(path);if(result!=0)throw new IllegalStateException("Native save command rejected "+result);});
+    }
     private boolean mSaveUnavailable;
     private boolean mExitAfterSave;
     private final class SaveOperation implements CoreInterface.OnStateCallbackListener {
         final String checkpoint;
+        final boolean closedFinal, wasPaused;
+        final int sequence;
         final Runnable timeout=()->finishSave(this,false,true);
-        SaveOperation(String checkpoint){this.checkpoint=checkpoint;}
+        SaveOperation(String checkpoint,boolean closedFinal,boolean wasPaused){this.checkpoint=checkpoint;this.closedFinal=closedFinal;this.wasPaused=wasPaused;this.sequence=++mClosedSaveSequence;}
         @Override public void onStateCallback(int paramChanged,int newValue){
             if(paramChanged==CoreTypes.m64p_core_param.M64CORE_STATE_SAVECOMPLETE.ordinal())
                 mShutdownHandler.post(()->finishSave(this,newValue==1,false));
@@ -286,14 +347,30 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         mShutdownHandler.removeCallbacks(operation.timeout);
         mCoreInterface.removeOnStateCallbackListener(operation);
         mSaveOperation=null;
-        if(timedOut){mSaveUnavailable=true;Log.w(TAG,"Save timeout; keeping earlier complete checkpoints");}
-        if(success&&operation.checkpoint!=null){
-            try{
+        if(timedOut){mSaveUnavailable=true;if(BuildConfig.RETRO64_CLOSED_OFFLINE)mClosedFailure=true;Log.w(TAG,"Save timeout; keeping earlier complete checkpoints");}
+        boolean committed=success;
+        if(operation.checkpoint!=null){
+            committed=false;
+            if(success)try{
                 if(paulscode.android.mupen64plusae.retro.AutoSaveFiles.markComplete(new File(operation.checkpoint))){
-                    mGameDataManager.clearOldest();
-                    if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE)Log.i("Retro64ClosedQA","checkpoint committed");
+                    mGameDataManager.clearOldest();committed=true;
+                    closedTrace("checkpoint committed");
                 }
             }catch(IOException e){Log.w(TAG,"Could not commit checkpoint",e);}
+        }
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE){
+            closedTrace("save op="+operation.sequence+" callback="+success+" committed="+committed+" timeout="+timedOut);
+            if(operation.closedFinal){
+                if(committed){mClosedFailure=false;closedFailureFile().delete();}else closedMarkFailure(timedOut?"timeout":"native callback or marker failed");
+                if(mClosedCheckpoint.finishFinal()){shutdownEmulator();return;}
+                closedRestore();return;
+            }
+            if(mClosedCheckpoint.requestPending()){
+                if(!committed){closedMarkFailure(timedOut?"prior save timeout":"prior save failed");mClosedCheckpoint.stopWithoutFinal();shutdownEmulator();return;}
+                closedProceed();return;
+            }
+            if(mClosedQuiesced){if(!mClosedCheckpoint.isBackground())closedRestore();else{mIsPaused=true;mCoreInterface.emuPause();}}
+            else if(operation.wasPaused||mClosedDeferredPause||mClosedResumeDuringSave){boolean pause=mClosedDeferredPause||(operation.wasPaused&&!mClosedResumeDuringSave);mClosedDeferredPause=false;mClosedResumeDuringSave=false;mIsPaused=pause;if(pause)mCoreInterface.emuPause();else mCoreInterface.emuResume();if(mGlobalPrefs!=null)mCoreInterface.setVolume(mGlobalPrefs.audioVolume);}
         }
         if(mExitAfterSave){
             if(operation.checkpoint==null&&!timedOut&&!mSaveUnavailable){
@@ -302,9 +379,14 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             }else{mExitAfterSave=false;shutdownEmulator();}
         }
     }
-    private void beginSave(String checkpoint,Runnable command){
-        SaveOperation operation=new SaveOperation(checkpoint);
+    private void beginSave(String checkpoint,Runnable command){beginSave(checkpoint,false,command);}
+    private void beginSave(String checkpoint,boolean finalSave,Runnable command){
+        boolean wasPaused=BuildConfig.RETRO64_CLOSED_OFFLINE&&!finalSave&&(mIsPaused||mCoreInterface.emuGetState()==CoreTypes.m64p_emu_state.M64EMU_PAUSED);
+        if(wasPaused)closedResumeForSave();
+        mClosedResumeDuringSave=false;
+        SaveOperation operation=new SaveOperation(checkpoint,finalSave,wasPaused);
         mSaveOperation=operation;
+        closedTrace("save op="+operation.sequence+" submitted final="+finalSave+" paused="+wasPaused);
         mCoreInterface.addOnStateCallbackListener(operation);
         mShutdownHandler.postDelayed(operation.timeout,20000);
         try{command.run();}
@@ -313,6 +395,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
     void autoSaveState(final boolean shutdownOnFinish)
     {
         if(Looper.myLooper()!=Looper.getMainLooper()){mShutdownHandler.post(()->autoSaveState(shutdownOnFinish));return;}
+        if(shutdownOnFinish&&BuildConfig.RETRO64_CLOSED_OFFLINE){requestClosedExit(true);return;}
         if(shutdownOnFinish){
             mExitAfterSave=true;mIsShuttingDown=true;
             mCoreInterface.setVolume(0);
@@ -324,7 +407,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
         final String latestSave=mGameDataManager.getAutoSaveFileName();
         beginSave(latestSave,()->{
             RetroAchievementsManager.saveProgress(latestSave);
-            mCoreInterface.emuSaveFile(latestSave);
+            int result=mCoreInterface.emuSaveFile(latestSave);if(BuildConfig.RETRO64_CLOSED_OFFLINE&&result!=0)throw new IllegalStateException("Native save command rejected "+result);
         });
     }
     private boolean manualSaveAllowed(){
@@ -342,6 +425,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
     void pauseEmulator()
     {
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE&&mSaveOperation!=null){mClosedDeferredPause=true;mCoreInterface.setVolume(0);closedTrace("pause deferred during native save");return;}
         if (!mUsingNetplay) {
             mIsPaused = true;
             mCoreInterface.emuPause();
@@ -455,7 +539,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
 
     void setControllerState( int controllerNum, boolean[] buttons, double axisX, double axisY, boolean isDigital )
     {
-        if (!mUseRaphnetDevicesIfAvailable) {
+        if (!mUseRaphnetDevicesIfAvailable&&!(BuildConfig.RETRO64_CLOSED_OFFLINE&&mClosedQuiesced)) {
             NativeInput.setState( controllerNum, buttons, axisX, axisY, isDigital );
         }
     }
@@ -748,7 +832,20 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                     if (!mIsRestarting && !mUsingNetplay)
                     {
                         final String latestSave = mGameDataManager.getLatestAutoSave();
-                        if(latestSave!=null){RetroAchievementsManager.loadProgress(latestSave);mCoreInterface.emuLoadFile(latestSave);}
+                        if(latestSave!=null){
+                            if(BuildConfig.RETRO64_CLOSED_OFFLINE&&BuildConfig.DEBUG){
+                                CoreInterface.OnStateCallbackListener probe=new CoreInterface.OnStateCallbackListener(){
+                                    @Override public void onStateCallback(int param,int value){
+                                        if(param==CoreTypes.m64p_core_param.M64CORE_STATE_LOADCOMPLETE.ordinal()){
+                                            closedTrace(value==1?"checkpoint load complete":"checkpoint load failed");
+                                            mShutdownHandler.post(()->mCoreInterface.removeOnStateCallbackListener(this));
+                                        }
+                                    }
+                                };
+                                mCoreInterface.addOnStateCallbackListener(probe);
+                            }
+                            RetroAchievementsManager.loadProgress(latestSave);mCoreInterface.emuLoadFile(latestSave);
+                        }
                     }
 
                     // This call blocks until emulation is stopped
@@ -783,7 +880,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
                 mCoreInterface.emuShutdown();
             }
 
-            if(mListener != null && !mIsShuttingDown)
+            if(mListener != null && (!mIsShuttingDown||BuildConfig.RETRO64_CLOSED_OFFLINE))
             {
                 if(!loadingSuccess)
                 {
@@ -1111,6 +1208,17 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             destroySurface();
         }
 
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE){
+            if(mSaveOperation!=null){
+                closedMarkFailure("service destroyed with save pending");
+                mCoreInterface.removeOnStateCallbackListener(mSaveOperation);
+                mSaveOperation=null;mCoreInterface.emuStop();
+            }
+            mPeriodicActionHandler.removeCallbacksAndMessages(null);
+            mFpsCangedHandler.removeCallbacksAndMessages(null);
+            mShutdownHandler.removeCallbacksAndMessages(null);
+            if(mClosedFailure){super.onDestroy();return;}
+        }
         forceExit();
     }
 
@@ -1118,6 +1226,10 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
     {
         if(paulscode.android.mupen64plusae.BuildConfig.RETRO64_CLOSED_OFFLINE&&paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy()){
             paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.drainThen(this::forceExit);return;
+        }
+        if(BuildConfig.RETRO64_CLOSED_OFFLINE){
+            if(mSaveOperation!=null){mShutdownHandler.post(()->requestClosedExit(true));return;}
+            if(mClosedFailure){exitGracefully();return;}
         }
         exitGracefully();
         android.os.Process.killProcess(android.os.Process.myPid());
@@ -1211,6 +1323,7 @@ public class CoreService extends Service implements CoreInterface.OnFpsChangedLi
             {
                 Log.e(TAG, "Killing Core due to no response");
                 forceExit();
+                if(BuildConfig.RETRO64_CLOSED_OFFLINE&&mClosedFailure)return;
             }
 
             // Call shutdown if it has not been done already
