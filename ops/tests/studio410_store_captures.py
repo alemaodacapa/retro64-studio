@@ -6,6 +6,7 @@ pkg="br.com.hubplayer.retro64studio.studio410captures"
 base=Path("dist-captures")
 base.mkdir(exist_ok=True)
 report={"build":"v410 closed/offline x86_64 Play-compatible debug variant; same v410 interface, no ad SDK, Billing or analytics; not v407 production","source":"Raw Android screencap output, lossless RGB conversion only, no overlays/crop/resizing","test":"Virtual AVD, no account, ad requests, credentials, or commercial ROMs. No physical device, desktop/Chromebook or XR compatibility claim.","images":[],"issues":[]}
+if (base/"PROVENANCE.json").is_file(): report=json.loads((base/"PROVENANCE.json").read_text())
 def save(): (base/"PROVENANCE.json").write_text(json.dumps(report,indent=2,ensure_ascii=False))
 def adb(*a,timeout=45): return subprocess.check_output(["adb",*a],timeout=timeout).decode(errors="replace")
 def sh(*a,timeout=45): return adb("shell",*a,timeout=timeout)
