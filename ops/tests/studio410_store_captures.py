@@ -110,33 +110,58 @@ def attempt(name,fn):
         except Exception:pass
 def video():
     gallery()
-    sh("wm","size","1080x1920");sh("wm","density","320")
     sh("settings","put","system","accelerometer_rotation","0")
-    sh("settings","put","system","user_rotation","1")
-    time.sleep(2)
-    # Verify actual landscape before recording and do not stretch.
-    probe=subprocess.check_output(["adb","exec-out","screencap","-p"])
+    sh("settings","put","system","user_rotation","0")
+    display((1080,1920),420)
     import io
+    probe=subprocess.check_output(["adb","exec-out","screencap","-p"])
     width,height=Image.open(io.BytesIO(probe)).size
-    assert (width,height)==(1920,1080),(width,height)
-    sh("rm","-f","/sdcard/v410-preview.mp4")
-    rec=subprocess.Popen(["adb","shell","screenrecord","--size","1920x1080","--bit-rate","6000000","--time-limit","90","/sdcard/v410-preview.mp4"])
-    try:
-        time.sleep(2);tap(id="retro64ThemeToggle");time.sleep(1.8)
-        tap(pattern=r"^Mini Studio$");time.sleep(3)
-        back();gallery();tap(id="retro64ThemeToggle");time.sleep(1.5)
-        tap(pattern=r"^Configurações$");time.sleep(3)
-        back();gallery();time.sleep(2)
-    finally:
-        try:sh("pkill","-INT","screenrecord")
-        except Exception:pass
-        try:rec.wait(timeout=15)
-        except subprocess.TimeoutExpired:rec.terminate();rec.wait(timeout=5)
-        adb("pull","/sdcard/v410-preview.mp4",str(base/"v410-preview-landscape.mp4"))
-    data=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(base/"v410-preview-landscape.mp4")]))
-    stream=data["streams"][0];assert stream["codec_name"]=="h264" and stream["width"]==1920 and stream["height"]==1080
-    assert len(data["streams"])==1 and float(data["format"]["duration"])>4
-    report["video"]={"file":"v410-preview-landscape.mp4","width":1920,"height":1080,"duration":data["format"]["duration"],"codec":"H264","audio":"none","actual_ui":"library, menu, Studio, settings; no gameplay"};save()
+    assert (width,height)==(1080,1920),(width,height)
+    clips=base/"video-bruto";clips.mkdir(exist_ok=True)
+    recorded=[]
+    def scene(label,transition=None):
+        # Actual screenrecord, Android-generated H264, no overlays and no synthetic animation.
+        target="/sdcard/v410-"+label+".mp4";out=clips/(label+".mp4")
+        sh("rm","-f",target)
+        rec=subprocess.Popen(["adb","shell","screenrecord","--size","1080x1920","--bit-rate","5000000","--time-limit","12",target])
+        try:
+            time.sleep(1.5)
+            if transition:transition()
+            elapsed=time.monotonic()
+            rec.wait(timeout=20)
+        finally:
+            if rec.poll() is None:
+                try:sh("pkill","-INT","screenrecord")
+                except Exception:pass
+                rec.wait(timeout=15)
+        adb("pull",target,str(out))
+        data=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(out)]))
+        stream=data["streams"][0];assert stream["codec_name"]=="h264" and stream["width"]==1080 and stream["height"]==1920
+        dur=float(data["format"]["duration"]);assert len(data["streams"])==1 and 5<=dur<=14,(label,dur)
+        recorded.append(out)
+        report.setdefault("video_clips",[]).append({"file":str(out.relative_to(base)),"size":[1080,1920],"duration":dur,"codec":"H264","audio":"none","actual_ui":label})
+        save()
+    scene("01-biblioteca",lambda:tap(id="retro64ThemeToggle"))
+    assert find(pattern=r"^Mini Studio$",attempts=3) is not None
+    scene("02-menu-para-studio",lambda:tap(pattern=r"^Mini Studio$"))
+    assert "Retro64StudioActivity" in top()
+    scene("03-studio-para-biblioteca",back)
+    gallery();tap(id="retro64ThemeToggle")
+    scene("04-configuracoes",lambda:tap(pattern=r"^Configurações$"))
+    assert len(recorded)==4
+    # Genuine portrait compilation, then a separate 16:9 letterboxed edition with
+    # no stretch or invented visuals.  Actual interface content remains intact.
+    listing=clips/"concat.txt"
+    listing.write_text("".join("file '"+p.name+"'\n" for p in recorded))
+    portrait=base/"v410-previa-real-vertical-1080x1920.mp4"
+    landscape=base/"v410-previa-real-youtube-1920x1080.mp4"
+    subprocess.check_call(["ffmpeg","-hide_banner","-loglevel","error","-y","-f","concat","-safe","0","-i",str(listing),"-an","-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(portrait)])
+    subprocess.check_call(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(portrait),"-vf","scale=-2:1080,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1","-an","-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p","-movflags","+faststart",str(landscape)])
+    for path,size in [(portrait,(1080,1920)),(landscape,(1920,1080))]:
+        data=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(path)]))
+        stream=data["streams"][0];assert (stream["width"],stream["height"])==size and stream["codec_name"]=="h264" and len(data["streams"])==1
+        report.setdefault("video_editions",[]).append({"file":path.name,"size":size,"duration":float(data["format"]["duration"]),"audio":"none","actual_ui":"Four real screenrecord segments; 16:9 uses black letterbox only, no crop/stretch; no gameplay"})
+    save()
 def fold_capture():
     # AVD profile must be an actual foldable, not a screen size override.
     profile=os.environ.get("FOLD_PROFILE","")
@@ -156,15 +181,16 @@ def fold_capture():
     assert min(size)>=960 and max(size)<=3840 and (abs(ratio-1)<.02 or abs(ratio-(4/3))<.025),(profile,size,states)
     report["fold_qualification"]="Verified real AVD fold profile with native screen resolution; not physical hardware";save()
     capture_set("04-dobravel-real-avd",size)
-if len(sys.argv)>1 and sys.argv[1]=="fold":
-    onboard();attempt("fold",fold_capture)
-else:
-    attempt("onboard",onboard)
-    assert find(id="retro64Home",attempts=3) is not None,"Gallery not reached; diagnostic recorded"
-    attempt("telefone",lambda:(display((1080,1920),420),capture_set("01-telefone",(1080,1920))))
-    attempt("tablet7",lambda:(display((1080,1920),288),capture_set("02-tablet-7in",(1080,1920))))
-    attempt("tablet10",lambda:(display((1440,2560),288),capture_set("03-tablet-10in",(1440,2560))))
-    attempt("video",video)
-    count=sum(len(list((base/d).glob("*.png"))) for d in ["01-telefone","02-tablet-7in","03-tablet-10in"])
-    assert count>=4,f"only {count} genuine screen captures"
+attempt("onboard",onboard)
+assert find(id="retro64Home",attempts=3) is not None,"Gallery not reached; diagnostic recorded"
+def native_tablet():
+    gallery()
+    sh("wm","size","reset");sh("wm","density","reset")
+    time.sleep(2)
+    report["native_tablet_config"]={"wm_size":sh("wm","size"),"wm_density":sh("wm","density")}
+    save()
+    capture_set("03-tablet-10in",(1440,2560))
+attempt("tablet10",native_tablet)
+attempt("video",video)
 save()
+assert len(report["images"])>=4 and len(report.get("video_clips",[]))==4,"Missing required actual native 10-inch or video evidence"
