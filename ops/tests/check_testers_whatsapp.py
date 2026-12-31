@@ -34,3 +34,14 @@ for density, size, adaptive in [('mdpi',48,108),('hdpi',72,162),('xhdpi',96,216)
 for density,size in [('ldpi',36),('mdpi',48),('hdpi',72),('xhdpi',96)]:
     check_image(main / "res" / ("drawable-" + density) / "icon.png",size)
 print("PASS WhatsApp consent controls, Discord preserved, launcher density resources")
+
+# The same non-translatable brand supplies both the application and launchable activity labels.
+import xml.etree.ElementTree as ET
+values = ET.parse(main / "res/values/strings-no-translate.xml").getroot()
+assert values.find("./string[@name='app_name']").text == "Retro64 Studio"
+assert values.find("./string[@name='app_name']").get("translatable") == "false"
+assert values.find("./string[@name='SplashActivity_title']").text == "@string/app_name"
+assert values.find("./string[@name='GalleryActivity_title']").text == "@string/app_name"
+assert 'android:label="@string/app_name"' in (main / "AndroidManifest.xml").read_text()
+assert 'android:label="@string/SplashActivity_title"' in (main / "AndroidManifest.xml").read_text()
+print("PASS shared Retro64 Studio launcher/application name")
