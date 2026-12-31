@@ -90,7 +90,7 @@ public final class RemoteControllerActivity extends Activity {
     }
     private void postStatus(int session,String value){runOnUiThread(()->{if(generation.get()==session&&!isFinishing())status.setText(value);});}
     private synchronized void disconnect(){generation.incrementAndGet();buttons.set(0);axisX=axisY=0;BluetoothSocket old=socket;socket=null;try{if(old!=null)old.close();}catch(Exception ignored){}}
-    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==804&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)refresh();}
+    @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==804){if(g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED)refresh();else status.setText("Bluetooth não autorizado. Confira Permissões e acessos no menu do Retro64.");}}
     @Override protected void onResume(){super.onResume();if(permission(false))refresh();}
     @Override protected void onStop(){disconnect();super.onStop();}
     @Override protected void onDestroy(){disconnect();super.onDestroy();}

@@ -179,6 +179,7 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
             android.widget.Toast.makeText(this,"Selecione um jogo na coleção primeiro.",0).show();return;
         }
         retro64ArtTarget=item.md5;retro64ArtIsBanner=banner;
+        // The system Photo Picker grants read access to only the chosen image.
         retro64ArtPicker.launch(new androidx.activity.result.PickVisualMediaRequest.Builder()
             .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE).build());
     }
@@ -205,6 +206,7 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
             retro64ApplyTheme();
         });
         add.accept("Premium",this::retro64PremiumPreview);
+        add.accept("Permissões e acessos",()->paulscode.android.mupen64plusae.retro.PermissionCenter.showReview(this));
         add.accept("Privacidade e faixa etária",()->PrivacyGate.review(this,this::retro64PrivacyChanged));
         if(PrivacyGate.protectedMode(this)&&PrivacyGate.canPlay(this))
             add.accept("Revogar autorização familiar",()->PrivacyGate.revoke(this,this::retro64PrivacyChanged));

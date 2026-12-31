@@ -1,0 +1,179 @@
+name: Retro64 permission and capture release gate (private QA)
+on:
+  push:
+    branches: [qa-v410-permissions-20261231]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assemble-preview:
+    if: github.ref_name == 'qa-v410-permissions-20261231'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirm source and optional community route
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 39edb6478329329a52237a6c78cee9cdca8ee867 HEAD
+          link=app/src/main/java/paulscode/android/mupen64plusae/retro/CommunityLink.java
+          grep -F 'public static final String INVITE_URL = "https://discord.gg/b8GaRq58w";' "$link"
+          grep -F 'Intent.ACTION_VIEW, Uri.parse(INVITE_URL)' "$link"
+          grep -F 'setPositiveButton("Abrir Discord", (dialog, which) -> open(activity))' "$link"
+          grep -F '!PrivacyGate.protectedMode(activity)' "$link"
+          grep -F 'https://hubtesters.com.br' app/src/main/java/paulscode/android/mupen64plusae/GalleryActivity.java
+          python3 ops/tests/check_permission_center.py
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Studio, parental gate and local assistance checks
+        run: |
+          bash ops/tests/studio410.sh
+          python3 ops/tests/check_permission_center.py
+      - uses: android-actions/setup-android@v4
+      - name: Install native build tools
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "cmake;3.22.1" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y file gawk
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Restrict only this build to x86_64
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,subprocess
+          for f in subprocess.check_output(["git","ls-files","-z","--","*.gradle"]).decode().split("\x00"):
+              if not f or not Path(f).is_file(): continue
+              p=Path(f); s=p.read_text()
+              t=re.sub(r'(?m)^(\s*abiFilters)\b[^\n]*',r'\1 "x86_64"',s)
+              if s!=t:p.write_text(t)
+          PY
+      - name: Assemble isolated demo-ads APK
+        run: |
+          set -euo pipefail
+          unset RETRO64_PLAY_BILLING_PUBLIC_KEY RETRO64_PLAY_KEYSTORE RETRO64_PLAY_STORE_PASSWORD RETRO64_PLAY_KEY_ALIAS RETRO64_PLAY_KEY_PASSWORD
+          test ! -f app/google-services.json
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64MonetizationQa=true -Pretro64TestAds=true -Pretro64PreviewSuffix=.design410preview -Pretro64HomebrewReviewed=true --stacktrace
+      - name: Verify APK, isolated package, signature and runtime
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apk=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          final=dist/Retro64-Studio-v410-x86_64-Design-UI-QA.apk
+          cp "$apk" "$final"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$final" > dist/SIGNATURE.txt
+          "$tools/zipalign" -c -P 16 4 "$final"
+          "$tools/aapt" dump badging "$final" > dist/APK-INFO.txt
+          "$tools/aapt" dump permissions "$final" > dist/APK-PERMISSIONS.txt
+          "$tools/aapt" dump xmltree "$final" AndroidManifest.xml > dist/MANIFEST.txt
+          grep -F "name='br.com.hubplayer.retro64studio.design410preview'" dist/APK-INFO.txt
+          grep -F "versionCode='410'" dist/APK-INFO.txt
+          grep -F "application: label='Retro64 Studio'" dist/APK-INFO.txt
+          grep -F "launchable-activity:" dist/APK-INFO.txt | grep -F "label='Retro64 Studio'"
+          if grep -E "^application-label[^:]*:'M64Plus AE'" dist/APK-INFO.txt; then exit 1; fi
+          grep -F "native-code: 'x86_64'" dist/APK-INFO.txt
+          if grep -E 'MANAGE_EXTERNAL_STORAGE|FOREGROUND_SERVICE_CONNECTED_DEVICE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|BLUETOOTH_SCAN|BLUETOOTH_ADVERTISE|ACCESS_FINE_LOCATION|NEARBY_WIFI_DEVICES' dist/APK-PERMISSIONS.txt; then exit 1; fi
+          for permission in RECORD_AUDIO BLUETOOTH_CONNECT POST_NOTIFICATIONS INTERNET ACCESS_NETWORK_STATE FOREGROUND_SERVICE_MEDIA_PROJECTION FOREGROUND_SERVICE_DATA_SYNC; do
+            grep -F "android.permission.$permission" dist/APK-PERMISSIONS.txt
+          done
+          grep -F 'ca-app-pub-3940256099942544~3347511713' dist/MANIFEST.txt
+          if grep -F 'ca-app-pub-2515537651988762' dist/MANIFEST.txt; then exit 1; fi
+          python3 - <<'PY'
+          import re,zipfile
+          from pathlib import Path
+          configs=[p.read_text() for p in Path('app/build/generated').rglob('BuildConfig.java') if 'RETRO64_PLAY_DISTRIBUTION' in p.read_text()]
+          assert configs
+          for c in configs:
+              for name,value in [('RETRO64_PLAY_DISTRIBUTION','true'),('RETRO64_CLOSED_OFFLINE','false'),('RETRO64_MONETIZATION_QA','true'),('RETRO64_PRODUCTION_ADS_ENABLED','false'),('RETRO64_TEST_ADS','true'),('RETRO64_MEDIATION_QA','false'),('RETRO64_ANALYTICS_ENABLED','false')]:
+                  assert re.search(r'\b'+name+r'\s*=\s*'+value+r'\s*;',c),name
+              assert 'ca-app-pub-3940256099942544/1033173712' in c
+              assert re.search(r'RETRO64_PLAY_BILLING_PUBLIC_KEY\s*=\s*""\s*;',c)
+              assert 'ca-app-pub-2515537651988762' not in c
+          with zipfile.ZipFile(next(Path('dist').glob('*.apk'))) as z:
+              assert z.testzip() is None
+              assert not any(n.lower().endswith(('.z64','.n64','.v64')) for n in z.namelist()), 'No bundled Nintendo ROMs'
+              for name in ('Glide64mk2.ini','RiceVideoLinux.ini','font.ttf','gln64.conf','gln64rom.conf','mupen64plus.ini','mupencheat.default'):
+                  assert 'assets/mupen64plus_data/'+name in z.namelist(),name
+              assert {n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.endswith('.so')} == {'x86_64'}
+          PY
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          cp docs/PLAY-V410.md dist/CHECKLIST-PT-BR.md
+          cp docs/TESTERS-WHATSAPP-V410.md dist/
+          cp docs/PLAY-V410-INTERSTITIAL-QA.md dist/
+          cp docs/PLAY-V410-DESIGN-QA.md dist/
+          cp docs/PLAY-PERMISSIONS-QA.md dist/
+          printf '%s\n' 'Design test preview; independent package with official Google demo ads only. No real purchases, analytics or bundled ROMs. Adult ad consent and network necessary for optional promotion. Physical Android testing still required.' > dist/README.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Permission-QA-x86_64-APK
+          path: dist/
+          retention-days: 14
+
+  runtime:
+    needs: assemble-preview
+    if: github.ref_name == 'qa-v410-permissions-20261231'
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v4
+      - uses: actions/download-artifact@v7
+        with:
+          name: Permission-QA-x86_64-APK
+          path: dist
+      - name: Exercise first-run grants and denials, cover, actual video and WAV capture
+        env:
+          RETRO64_PERMISSION_QA: "1"
+          RETRO64_QA_OUTPUT: dist
+          ANDROID_API: ${{ matrix.api }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          test -c /dev/kvm; sudo chmod a+rw /dev/kvm
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          img="system-images;android-${ANDROID_API};google_apis;x86_64"
+          sdkmanager "platform-tools" "emulator" "$img"
+          echo no | avdmanager create avd -n retro64_permissions_qa -k "$img" --force
+          sed -i '/^disk.dataPartition.size=/d' "$HOME/.android/avd/retro64_permissions_qa.avd/config.ini"
+          echo 'disk.dataPartition.size=2048M' >> "$HOME/.android/avd/retro64_permissions_qa.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd retro64_permissions_qa -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -noaudio -camera-back none -camera-front none -cores 2 -memory 3072 -partition-size 2048 > /tmp/permissions-avd.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 360 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell wm size 1080x1920
+          adb shell wm density 420
+          adb install "$(find dist -name '*.apk' -print -quit)"
+          # No pm grant and no appops overrides: all consent is exercised in real system dialogs.
+          curl -fsSL --retry 2 https://raw.githubusercontent.com/meeq/SaveTest-N64/74235925e30d21f89e68151f554bdb577cdbcf37/savetest.z64 -o /tmp/SaveTest.z64
+          echo 'c09cb939ef802f788aaba0d09d3a8937e4989a9c9a165574d56f379c060c601a  /tmp/SaveTest.z64' | sha256sum -c
+          adb push /tmp/SaveTest.z64 /sdcard/Download/SaveTest.z64
+          adb shell mkdir -p /sdcard/Pictures
+          adb push app/src/main/res/mipmap-xxxhdpi/ic_launcher.png /sdcard/Pictures/Retro64QA.png
+          adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/Retro64QA.png
+          status=0
+          python3 ops/tests/design410_ui.py || status=$?
+          adb logcat -b crash -d > dist/CRASH-LOG.txt
+          adb logcat -d -t 1500 > dist/LOGCAT.txt
+          adb shell dumpsys package br.com.hubplayer.retro64studio.design410preview > dist/PACKAGE-STATE.txt
+          cp /tmp/permissions-avd.log dist/EMULATOR-LOG.txt
+          test "$status" -eq 0
+          ! grep -F 'br.com.hubplayer.retro64studio.design410preview' dist/CRASH-LOG.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Permission-QA-Android-${{ matrix.api }}
+          path: dist/
+          retention-days: 14

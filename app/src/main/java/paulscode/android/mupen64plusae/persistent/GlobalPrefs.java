@@ -474,7 +474,8 @@ public class GlobalPrefs
         textureCacheDir = coreUserCacheDir + "/mupen64plus/cache";
         shaderCacheDir = coreUserCacheDir + "/mupen64plus/shaders";
         textureDumpDir = context.getFilesDir().getAbsolutePath() + "/TextureDump";
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
+                context.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             screenshotsDir = context.getCacheDir().getAbsolutePath() + "/" + AppData.CORE_WORKING_DIR_NAME;
         } else {
             screenshotsDir = Environment.getExternalStorageDirectory().getAbsolutePath() + File.separator +

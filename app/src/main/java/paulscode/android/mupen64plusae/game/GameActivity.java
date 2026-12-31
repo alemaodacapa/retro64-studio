@@ -224,7 +224,7 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         if(BuildConfig.RETRO64_SAFE_PLAY_LIFECYCLE&&paulscode.android.mupen64plusae.retro.ClosedCaptureDrain.busy())return;
         new android.app.AlertDialog.Builder(this)
                 .setTitle(mode==1?"Gravar vídeo do jogo?":"Gravar áudio do jogo?")
-                .setMessage("O Android vai pedir autorização para gravar a tela. Se houver opção, escolha apenas o emulador. "
+                .setMessage("O Android solicita autorização a cada captura. A permissão de áudio interno aparece como microfone, mas o Studio grava somente o áudio do jogo. Se houver opção, escolha apenas o emulador. "
                         + "Toque em Parar para salvar no celular. O arquivo só será enviado se você decidir compartilhá-lo.")
                 .setNegativeButton("Cancelar",null)
                 .setPositiveButton("Continuar",(dialog,which)->retro64ConfirmCapture(mode))
@@ -244,8 +244,8 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         try{android.media.projection.MediaProjectionManager m=getSystemService(android.media.projection.MediaProjectionManager.class);startActivityForResult(m.createScreenCaptureIntent(),RETRO64_PROJECTION);}catch(Exception e){retro64ProjectionPending=false;retro64ScheduleClosedStop();android.widget.Toast.makeText(this,"Captura indisponível",0).show();}
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
-        super.onRequestPermissionsResult(code,permissions,results);if(code==RETRO64_AUDIO_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)retro64Projection();else{retro64ProjectionPending=false;retro64ScheduleClosedStop();}}
-        if(code==RETRO64_BT_PERMISSION&&results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)retro64ChooseBluetooth();
+        super.onRequestPermissionsResult(code,permissions,results);if(code==RETRO64_AUDIO_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)retro64Projection();else{retro64ProjectionPending=false;retro64ScheduleClosedStop();android.widget.Toast.makeText(this,"Áudio não autorizado. Altere em Permissões e acessos do Retro64.",android.widget.Toast.LENGTH_LONG).show();}}
+        if(code==RETRO64_BT_PERMISSION){if(results.length>0&&results[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)retro64ChooseBluetooth();else android.widget.Toast.makeText(this,"Bluetooth não autorizado. Altere em Permissões e acessos do Retro64.",android.widget.Toast.LENGTH_LONG).show();}
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);if(code!=RETRO64_PROJECTION)return;
@@ -298,11 +298,12 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         }
         android.bluetooth.BluetoothManager manager=getSystemService(android.bluetooth.BluetoothManager.class);
         android.bluetooth.BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
-        if(adapter==null||!adapter.isEnabled()){android.widget.Toast.makeText(this,"Ative e pareie o Bluetooth nas configurações do Android",0).show();return;}
+        if(adapter==null){android.widget.Toast.makeText(this,"Bluetooth indisponível neste aparelho",0).show();return;}
         if(mGamePrefs.playerMap.isPlayerAvailable(2)){
             android.widget.Toast.makeText(this,"O jogador 2 já usa um controle físico",0).show();return;
         }
         try{
+            if(!adapter.isEnabled()){android.widget.Toast.makeText(this,"Ative e pareie o Bluetooth nas configurações do Android",0).show();return;}
             java.util.ArrayList<android.bluetooth.BluetoothDevice> devices=new java.util.ArrayList<>(adapter.getBondedDevices());
             if(devices.isEmpty()){android.widget.Toast.makeText(this,"Pareie os dois celulares no Android primeiro",0).show();return;}
             String[] names=new String[devices.size()];

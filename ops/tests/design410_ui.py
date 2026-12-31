@@ -1,8 +1,8 @@
 """Exercise actual local UI on an account-free disposable Android. No ad clicks or site visit."""
-import subprocess,time,re,xml.etree.ElementTree as ET,json
+import subprocess,time,re,xml.etree.ElementTree as ET,json,os
 from pathlib import Path
-pkg="br.com.hubplayer.retro64studio.design410preview"
-out=Path("dist");out.mkdir(exist_ok=True)
+pkg=os.environ.get("RETRO64_QA_PACKAGE","br.com.hubplayer.retro64studio.design410preview")
+out=Path(os.environ.get("RETRO64_QA_OUTPUT","dist"));out.mkdir(exist_ok=True)
 def adb(*args):return subprocess.check_output(["adb",*args],timeout=40).decode(errors="replace")
 def sh(*args):return adb("shell",*args)
 def ui():
@@ -41,13 +41,50 @@ def scroll_find(pattern=None,rid=None,own=True,max_swipes=8):
         b=max(rects,key=lambda x:(x[2]-x[0])*(x[3]-x[1]));x=(b[0]+b[2])//2;dy=b[3]-b[1]
         sh("input","swipe",str(x),str(b[1]+int(.8*dy)),str(x),str(b[1]+int(.2*dy)),"350");time.sleep(.5)
 def save(report): (out/"DESIGN-UI-QA.json").write_text(json.dumps(report,indent=2,ensure_ascii=False))
+def permission_state():
+    dump=sh("dumpsys","package",pkg)
+    return {k:(v=="true") for k,v in re.findall(r"android\.permission\.(RECORD_AUDIO|BLUETOOTH_CONNECT|POST_NOTIFICATIONS): granted=(true|false)",dump)}
+def permission_dialogs(grant):
+    handled=0
+    deadline=time.monotonic()+45
+    while time.monotonic()<deadline:
+        if "GrantPermissionsActivity" not in top():
+            if handled:break
+            time.sleep(.6);continue
+        root=ui()
+        ids=("permission_allow_foreground_only_button","permission_allow_button") if grant else ("permission_deny_button","permission_deny_and_dont_ask_again_button")
+        button=next((e for rid in ids if (e:=match(root,rid=rid,own=False))),None)
+        if button is None:
+            button=match(root,pattern=r"^While using the app$|^Durante o uso do app$|^Allow$|^Permitir$" if grant else r"^Don.t allow$|^Não permitir$",own=False)
+        if button:tap(button);handled+=1
+        else:time.sleep(.7)
+    assert handled>0, "Expected real Android runtime permission prompts"
+    assert "GrantPermissionsActivity" not in top(),"Permission prompt remained open"
+    return handled
+def cover_hash():
+    output=sh("run-as",pkg,"ls","files/retro64-art")
+    names=[x for x in output.splitlines() if re.fullmatch(r"[0-9a-f]{32}-cover\.png",x.strip())]
+    assert len(names)==1,names
+    return sh("run-as",pkg,"sha256sum","files/retro64-art/"+names[0].strip()).split()[0]
+
 report={"system_locale":sh("getprop","persist.sys.locale").strip() or sh("getprop","ro.product.locale").strip(),"account":"none","rom":"SaveTest-N64 public-domain fixture, not bundled","ad_clicked":False}
 save(report)
 sh("am","start","-W","-n",pkg+"/paulscode.android.mupen64plusae.SplashActivity")
+# Fresh install: decline every optional permission via actual system UI.
+if os.environ.get("RETRO64_PERMISSION_QA")=="1":
+    intro=find(pattern=r"^Permissões e acessos do Retro64$",attempts=15)
+    assert intro, "First-run permission explanation unavailable"
+    snap("00-permission-intro")
+    tap(find(pattern=r"^Configurar agora$"))
+    report["denial_dialogs"]=permission_dialogs(False)
+    report["denied"]=permission_state()
+    assert report["denied"].get("RECORD_AUDIO") is False
+    assert report["denied"].get("POST_NOTIFICATIONS") is False
+    save(report)
 adult=False
-for _ in range(40):
+for _ in range(60):
     root=ui();tapped=False
-    for pat in [r"^Pular$",r"^Escolher faixa$",r"^18 anos ou mais$",r"^Aceitar anúncios$",r"^Não permitir$",r"^Don.t allow$"]:
+    for pat in [r"^Continuar sem permissões$",r"^Pular$",r"^Escolher faixa$",r"^18 anos ou mais$",r"^Aceitar anúncios$",r"^Não permitir$",r"^Don.t allow$"]:
         el=match(root,pattern=pat,own=False)
         if el:
             if pat==r"^Aceitar anúncios$":adult=True
@@ -59,6 +96,20 @@ for _ in range(40):
     if match(root,rid="retro64Home") and "GalleryActivity" in top() and adult:break
     time.sleep(.8)
 else:raise RuntimeError("Onboarding did not reach gallery")
+# Prove that refusal did not block local startup, then grant via the menu.
+if os.environ.get("RETRO64_PERMISSION_QA")=="1":
+    report["gallery_after_denial"]=True
+    tap(find(rid="retro64ThemeToggle"))
+    tap(scroll_find(pattern=r"^Permissões e acessos$"))
+    snap("00-permission-review")
+    tap(find(pattern=r"^Configurar agora$"))
+    report["grant_dialogs"]=permission_dialogs(True)
+    state=permission_state()
+    assert state.get("RECORD_AUDIO") is True and state.get("POST_NOTIFICATIONS") is True,state
+    if "android.hardware.bluetooth" in sh("pm","list","features"):
+        assert state.get("BLUETOOTH_CONNECT") is True,state
+    report["granted"]=state;save(report)
+    assert "GalleryActivity" in top()
 # Show explicit CTA but never open the developing site.
 promo=find(rid="retro64LegalGames",attempts=12)
 if promo is None:
@@ -122,28 +173,148 @@ if picked:
     else:raise RuntimeError("Chosen cover did not persist in app-private directory")
     report["custom_cover_persisted"]=True;save(report);snap("05-custom-cover")
 else:
-    # A picker variant can be unavailable without an indexed emulator photo; still prove actual picker.
-    report["custom_cover_persisted"]=False;report["picker_note"]="No indexed fixture thumbnail visible"
-    sh("input","keyevent","BACK");time.sleep(.6);save(report)
-# Verify actual settings alternative and localized label.
-# Select ROM via card title, not +.
-rom_title=find(pattern=r"SaveTest",attempts=5)
+    raise RuntimeError("No indexed fixture image visible in the actual system picker")
+# Cancel a second selection and prove the installed cover was not overwritten.
+before=cover_hash()
+tap(find(rid="retro64CoverEdit"))
+assert "GalleryActivity" not in top(),"Second picker did not open"
+sh("input","keyevent","BACK");time.sleep(1)
+assert "GalleryActivity" in top(),top()
+assert cover_hash()==before,"Cancel unexpectedly changed the existing cover"
+report["cover_cancel_preserved_hash"]=before;save(report)
+# Open the actual selected game title, not the cover '+' whose accessible description includes SaveTest.
+tap(find(rid="retro64Home"))
+rom_title=find(rid="retro64SelectedTitle",attempts=8)
 if rom_title is None:
-    tap(find(rid="retro64NavGames"));rom_title=find(pattern=r"SaveTest",attempts=8)
-assert rom_title, "ROM title not found"
+    tap(find(rid="retro64NavGames"))
+    rom_title=scroll_find(rid="text1",max_swipes=6)
+assert rom_title and "SaveTest" in rom_title[0].get("text",""),"Selected ROM title not found"
 tap(rom_title)
+assert "GalleryActivity" in top(),"ROM click reopened a picker or unexpected activity"
 snap("06-rom-menu")
 settings=scroll_find(pattern=r"^Configurações$")
 assert settings, "Per-ROM settings not visible"
 tap(settings)
+assert "GamePrefsActivity" in top(),top()
 swap=scroll_find(pattern=r"^Trocar capa$",max_swipes=16)
 snap("06-game-settings")
 assert swap, "Portuguese per-ROM cover option missing"
 report["settings_cover_route_visible"]=True;save(report);snap("06-cover-option-in-settings")
-sh("input","keyevent","BACK");time.sleep(.6);sh("input","keyevent","BACK");time.sleep(.5)
-if "GalleryActivity" in top():
-    tab=find(rid="retro64MiniStudio",attempts=4)
-    if tab:tap(tab);time.sleep(.8)
-if "Retro64StudioActivity" in top():snap("07-mini-studio");report["studio_opened"]=True
+sh("input","keyevent","BACK");time.sleep(.8)
+assert "GalleryActivity" in top(),top()
+# A game drawer can remain open after returning from preferences.
+if find(pattern=r"^Escolher capa local$",attempts=1):
+    sh("input","keyevent","BACK");time.sleep(.6)
+tab=find(rid="retro64MiniStudio",attempts=5)
+if tab is None:
+    tap(find(rid="retro64ThemeToggle"));tab=scroll_find(pattern=r"^Mini Studio$")
+tap(tab);time.sleep(.8)
+assert "Retro64StudioActivity" in top(),top()
+snap("07-mini-studio");report["studio_opened"]=True
+sh("input","keyevent","BACK");time.sleep(.6)
 save(report)
 print("PASS actual Android design checks",report)
+
+# Extended permission release gate. Real Android UI, no auto-grant and no consent bypass.
+if os.environ.get("RETRO64_PERMISSION_QA")=="1":
+    def await_condition(fn,seconds,message):
+        end=time.monotonic()+seconds
+        while time.monotonic()<end:
+            try:
+                val=fn()
+                if val:return val
+            except (subprocess.SubprocessError,ET.ParseError):pass
+            time.sleep(1)
+        raise RuntimeError(message)
+
+    def scroll_up_find(pattern,swipes=12):
+        for _ in range(swipes+1):
+            root=ui();v=match(root,pattern=pattern)
+            if v:return v
+            rects=[b for n,b in nodes(root) if n.get("scrollable")=="true" and n.get("package")==pkg and b[3]-b[1]>100]
+            if not rects:break
+            b=max(rects,key=lambda x:(x[2]-x[0])*(x[3]-x[1]));x=(b[0]+b[2])//2;dy=b[3]-b[1]
+            sh("input","swipe",str(x),str(b[1]+int(.2*dy)),str(x),str(b[1]+int(.8*dy)),"350");time.sleep(.4)
+
+    # Use isolated test ROM with a renderer previously verified on the virtual GPU.
+    tap(find(rid="retro64Home"))
+    tap(find(rid="retro64SelectedTitle"))
+    tap(scroll_find(pattern=r"^Configurações$"))
+    assert "GamePrefsActivity" in top(),top()
+    renderer=scroll_find(pattern=r"^Perfil de emulação$|^Emulation profile$")
+    if renderer is None:renderer=scroll_up_find(r"^Perfil de emulação$|^Emulation profile$")
+    tap(renderer)
+    tap(scroll_find(pattern=r"^GlideN64-Fast(?:\s|$)"))
+    sh("input","keyevent","BACK");time.sleep(.8)
+    if find(pattern=r"^Escolher capa local$",attempts=1):
+        sh("input","keyevent","BACK");time.sleep(.6)
+    tap(find(rid="retro64Continue"))
+    await_condition(lambda: "GameActivity" in top() and find(rid="retro64GameVideo",attempts=1),45,"Real gameplay UI not reached")
+    time.sleep(8)
+    snap("08-real-gameplay")
+
+    def foreground(name):
+        blocks=re.split(r"(?=\n\s*\* ServiceRecord\{)",sh("dumpsys","activity","services",pkg))
+        return any(re.search(r"ServiceRecord\{[^\n]*\."+re.escape(name)+r"(?:\s|\})",b) and
+                   ("isForeground=true" in b or re.search(r"foregroundId=[1-9]\d*\b",b)) for b in blocks)
+    def projection_consent():
+        deadline=time.monotonic()+40
+        while time.monotonic()<deadline:
+            current=top()
+            root=ui()
+            if "MediaProjection" not in current:
+                time.sleep(.6);continue
+            dropdown=match(root,pattern=r"^(Share one app|Share a single app|A single app|Compartilhar um app|Um app|Um único app)$",own=False)
+            if dropdown:
+                tap(dropdown)
+                entire=find(pattern=r"^(Entire screen|Tela inteira|Share entire screen|Full screen)$",own=False,attempts=3)
+                if entire:tap(entire)
+                continue
+            positive=match(root,pattern=r"^(Start now|Iniciar agora|Start recording|Start sharing|Share screen|Share|Compartilhar tela|Compartilhar|Iniciar)$",own=False)
+            if positive:
+                snap("projection-system-consent-"+str(time.time_ns()))
+                tap(positive);return
+            entire=match(root,pattern=r"^(Entire screen|Tela inteira|Share entire screen|Full screen)$",own=False)
+            if entire:tap(entire);continue
+            time.sleep(.7)
+        raise RuntimeError("No actual Android MediaProjection consent accepted")
+
+    # Dismissing the real system authorization must never start a service.
+    tap(find(rid="retro64GameVideo"));tap(find(pattern=r"^Continuar$"))
+    await_condition(lambda:"MediaProjection" in top(),20,"Android recording consent was not opened")
+    sh("input","keyevent","BACK");time.sleep(1)
+    assert not foreground("GameCaptureService") and not foreground("AudioCaptureService")
+    assert "GameActivity" in top(),top()
+    report["system_consent_cancel_no_service"]=True;save(report)
+
+    def files_in(dir,suffix):
+        try:
+            return {x.strip() for x in sh("ls",dir).splitlines() if re.fullmatch(r"Retro64-[0-9-]+\."+suffix,x.strip())}
+        except subprocess.CalledProcessError:return set()
+
+    for service,button,folder,suffix,tracks in [
+        ("GameCaptureService","retro64GameVideo","/sdcard/Movies/Retro64","mp4",{"video","audio"}),
+        ("AudioCaptureService","retro64GameAudio","/sdcard/Music/Retro64","wav",{"audio"}),
+    ]:
+        old=files_in(folder,suffix)
+        tap(find(rid=button));tap(find(pattern=r"^Continuar$"))
+        projection_consent()
+        await_condition(lambda:foreground(service),35,"Actual foreground service not observed: "+service)
+        time.sleep(6)
+        assert foreground(service),"Capture service failed during recording: "+service
+        snap("09-foreground-"+service)
+        # Stop via the actual in-app control (works even if notifications were declined).
+        tap(find(rid=button))
+        fresh=await_condition(lambda: (files_in(folder,suffix)-old) if not foreground(service) else None,65,"No finalized local "+suffix+" after Stop")
+        actual=out/("actual-capture."+suffix)
+        adb("pull",folder+"/"+sorted(fresh)[-1],str(actual))
+        result=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_streams","-show_format","-of","json",str(actual)]))
+        assert {s["codec_type"] for s in result["streams"]}>=tracks
+        assert float(result["format"]["duration"])>=1.0
+        report[service]={"foreground":True,"local_file_valid":True,"duration_seconds":float(result["format"]["duration"]),"tracks":sorted(tracks)}
+        save(report)
+        assert "GameActivity" in top(),top()
+    report["capture_note"]="Silent public-domain fixture; track presence and file validity, not audible quality or physical-device proof."
+    report["bluetooth_note"]="Permission status checked; real paired-device connection requires two physical devices."
+    report["complete"]=True;save(report)
+    print("PASS permission, denial, cover and MediaProjection release gate",report)
