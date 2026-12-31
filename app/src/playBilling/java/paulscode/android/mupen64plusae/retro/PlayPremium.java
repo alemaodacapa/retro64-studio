@@ -87,7 +87,7 @@ final class PlayPremium {
         String pkg=context.getPackageName();
         boolean sampleOnly=BuildConfig.DEBUG&&BuildConfig.RETRO64_MONETIZATION_QA&&BuildConfig.RETRO64_TEST_ADS
             &&!BuildConfig.RETRO64_PRODUCTION_ADS_ENABLED&&PUBLIC_KEY.isEmpty()
-            &&(pkg.endsWith(".monetization409preview")||pkg.endsWith(".consent409demoqa"));
+            &&(pkg.endsWith(".monetization409preview")||pkg.endsWith(".consent409demoqa")||SampleAdsPreview.enabled());
         return sampleOnly||knownFreeUntil>android.os.SystemClock.elapsedRealtime();
     }
     private static void invalidateFree(Context context){

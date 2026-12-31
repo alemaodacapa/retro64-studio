@@ -20,7 +20,7 @@ public final class PrivacyGate {
     private static boolean adult(Context c){return !restricted(c)&&PrivacyPolicy.adultAccess(prefs(c).getInt(AGE,UNKNOWN),PlayAgeSignals.required(),prefs(c).getBoolean(PLAY_ADULT,false));}
     public static boolean canMeasure(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&BuildConfig.RETRO64_ANALYTICS_ENABLED&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ANALYTICS,false));}
     public static boolean canRequestGoogleAds(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c)&&PrivacyPolicy.allowOptional(prefs(c).getInt(AGE,UNKNOWN),prefs(c).getBoolean(ADS,false));}
-    public static boolean canAccessPurchases(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c);}
+    public static boolean canAccessPurchases(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&!SampleAdsPreview.enabled()&&adult(c);}
     // First-party promotion links do not track in-app. Do not show to minors or where age is undisclosed.
     public static boolean showHouse(Context c){return !BuildConfig.RETRO64_CLOSED_OFFLINE&&adult(c);}
     private static boolean alive(Activity a){return !a.isFinishing()&&!a.isDestroyed();}
@@ -163,7 +163,7 @@ public final class PrivacyGate {
         }
         if(!BuildConfig.RETRO64_ANALYTICS_ENABLED){
             StudioUi.dialog(a).setTitle("Publicidade opcional")
-                .setMessage((BuildConfig.RETRO64_MONETIZATION_QA?"Nesta versão QA, são usados somente anúncios demonstrativos do Google, sem publicidade real. ":"")
+                .setMessage((SampleAdsPreview.enabled()?"Nesta prévia privada, a faixa etária é declarada localmente; anúncios são demonstrativos, sem receita e sem compras. ":BuildConfig.RETRO64_MONETIZATION_QA?"Nesta versão QA, são usados somente anúncios demonstrativos do Google, sem publicidade real. ":"")
                     +"A medição pelo Analytics está desativada. Se aceitar, o AdMob pode processar IP, identificadores do dispositivo, interações e diagnósticos para publicidade, medição e prevenção de fraude; promoções próprias aparecem somente ao voltar à biblioteca após jogar. Pode recusar e continuar jogando, e rever sua escolha nas configurações. O Premium verificado remove todos os anúncios.")
                 .setPositiveButton("Aceitar anúncios",(d,w)->save(a,false,true,changed))
                 .setNegativeButton("Recusar anúncios",(d,w)->save(a,false,false,changed))
