@@ -81,13 +81,15 @@ final class PlayPremium {
     }
 
     /** Ads need an affirmative current ownership query with no Premium product.
-     * The no-key debug sample-ad fixture is explicitly synthetic, never a live sale. */
+     * The no-key QA sample-ad fixture is explicitly synthetic, never a live sale. */
     static boolean freeForAds(Context context){
         if(active(context))return false;
         String pkg=context.getPackageName();
-        boolean sampleOnly=BuildConfig.DEBUG&&BuildConfig.RETRO64_MONETIZATION_QA&&BuildConfig.RETRO64_TEST_ADS
+        boolean sampleOnly=BuildConfig.RETRO64_MONETIZATION_QA&&BuildConfig.RETRO64_TEST_ADS
             &&!BuildConfig.RETRO64_PRODUCTION_ADS_ENABLED&&PUBLIC_KEY.isEmpty()
-            &&(pkg.endsWith(".monetization409preview")||pkg.endsWith(".consent409demoqa"));
+            &&((!BuildConfig.DEBUG&&pkg.equals("br.com.hubplayer.retro64studio"))
+               ||(BuildConfig.DEBUG&&(pkg.endsWith(".monetization409preview")||pkg.endsWith(".consent409demoqa"))))
+            &&!receipt(context).contains("payload")&&!receipt(context).contains("signature");
         return sampleOnly||knownFreeUntil>android.os.SystemClock.elapsedRealtime();
     }
     private static void invalidateFree(Context context){
