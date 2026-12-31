@@ -48,19 +48,19 @@ def onboard():
             if n is not None:
                 press(n);break
         else:
-            if find(id="retro64Home",attempts=2):return
+            if find(id="retro64Home",attempts=2) is not None:return
             time.sleep(.7)
-    assert find(id="retro64Home",attempts=3),"Gallery inaccessible after actual onboarding"
+    assert find(id="retro64Home",attempts=3) is not None,"Gallery inaccessible after actual onboarding"
 def gallery():
     for _ in range(5):
-        if "GalleryActivity" in top() and find(id="retro64Home",attempts=1):
+        if "GalleryActivity" in top() and find(id="retro64Home",attempts=1) is not None:
             # close any modal by actual back; don't confuse visible underlying views with menu.
-            if find(pattern=r"^Fechar$",attempts=1):
+            if find(pattern=r"^Fechar$",attempts=1) is not None:
                 back();continue
-            if not find(pattern=r"^Mini Studio$",attempts=1) or find(id="retro64MiniStudio",attempts=1):return
+            if find(pattern=r"^Mini Studio$",attempts=1) is None or find(id="retro64MiniStudio",attempts=1) is not None:return
         back()
     launch()
-    assert find(id="retro64Home"),"Gallery did not reopen"
+    assert find(id="retro64Home") is not None,"Gallery did not reopen"
 def snap(folder,label,expect,expected_size=None):
     root=ui()
     own=[n for n in root.iter("node") if n.get("package")==pkg]
@@ -85,7 +85,7 @@ def display(size,dpi):
     time.sleep(2)
     # Android must recalculate view layout, not a scaled screenshot.
     sh("am","force-stop",pkg);launch()
-    assert find(id="retro64Home",attempts=10)
+    assert find(id="retro64Home",attempts=10) is not None
 def capture_set(folder,size=None):
     gallery()
     snap(folder,"01-biblioteca",r"Minha coleção|Importar ROM",size)
@@ -159,7 +159,8 @@ def fold_capture():
 if len(sys.argv)>1 and sys.argv[1]=="fold":
     onboard();attempt("fold",fold_capture)
 else:
-    onboard()
+    attempt("onboard",onboard)
+    assert find(id="retro64Home",attempts=3) is not None,"Gallery not reached; diagnostic recorded"
     attempt("telefone",lambda:(display((1080,1920),420),capture_set("01-telefone",(1080,1920))))
     attempt("tablet7",lambda:(display((1080,1920),288),capture_set("02-tablet-7in",(1080,1920))))
     attempt("tablet10",lambda:(display((1440,2560),288),capture_set("03-tablet-10in",(1440,2560))))
