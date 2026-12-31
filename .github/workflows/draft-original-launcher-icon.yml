@@ -127,6 +127,8 @@ jobs:
           apk=$(find dist -name '*.apk' -print -quit)
           adb install "$apk"
           package=br.com.hubplayer.retro64studio.originalicondraft
+          # Disposable test AVD: allow notification permission so system dialog cannot obscure startup.
+          adb shell pm grant "$package" android.permission.POST_NOTIFICATIONS
           adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tee dist/LAUNCHER-RESOLVE.txt
           grep -F "$package/paulscode.android.mupen64plusae.SplashActivity" dist/LAUNCHER-RESOLVE.txt
           adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$package/paulscode.android.mupen64plusae.SplashActivity" | tee dist/LAUNCHER-START.txt
@@ -138,6 +140,7 @@ jobs:
           adb logcat -b crash -d > dist/CRASH-LOG.txt
           ! grep -F "$package" dist/CRASH-LOG.txt
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: Retro64-Studio-v410-x86_64-Preview
           path: dist/
