@@ -8,3 +8,4 @@ java -cp "$tmp" paulscode.android.mupen64plusae.retro.Studio410Test
 for check in premium_privacy friendly_cta romless_launch play_v401_network; do
     python3 "ops/tests/check_$check.py"
 done
+python3 ops/tests/check_testers_whatsapp.py
