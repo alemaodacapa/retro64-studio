@@ -11,4 +11,6 @@ final class GalleryAdController {
  void pause(){refresh();}
  void resume(){refresh();}
  void expectReturn(String ignored){}
+ void testFullscreen(){}
+ void destroy(){refresh();}
 }

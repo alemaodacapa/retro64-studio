@@ -209,6 +209,7 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
             add.accept("Revogar autorização familiar",()->PrivacyGate.revoke(this,this::retro64PrivacyChanged));
         add.accept("Tutorial",()->StudioUi.guide(this,()->{}));
         add.accept("Ajuda offline",this::helpOffline);
+        if (paulscode.android.mupen64plusae.retro.SampleAdsPreview.enabled()) add.accept("Testar anúncio de tela cheia",()->retro64Ads.testFullscreen());
         if (CommunityLink.available(this)) add.accept("Comunidade HubPlayer no Discord",()->CommunityLink.confirm(this));
         if (TesterGroupLink.available(this)) add.accept("Grupo de testadores no WhatsApp",()->TesterGroupLink.confirm(this));
         android.widget.Button toggle=(android.widget.Button)anchor;
@@ -402,7 +403,7 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
         retro64RefreshEntitlement();
         paulscode.android.mupen64plusae.retro.PremiumClient.updateDonationButton(this,findViewById(R.id.retro64Donate));
     }
-    @Override protected void onDestroy(){paulscode.android.mupen64plusae.retro.PremiumClient.unwatch(this);retro64Ads.clearHouse();retro64Ads.clearBanner();if(mGridView!=null&&mGridView.getAdapter() instanceof GalleryItem.Adapter)((GalleryItem.Adapter)mGridView.getAdapter()).dispose();super.onDestroy();}
+    @Override protected void onDestroy(){paulscode.android.mupen64plusae.retro.PremiumClient.unwatch(this);retro64Ads.destroy();if(mGridView!=null&&mGridView.getAdapter() instanceof GalleryItem.Adapter)((GalleryItem.Adapter)mGridView.getAdapter()).dispose();super.onDestroy();}
 
     private void retro64UpdateModeLabel()
     {

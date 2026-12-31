@@ -11,7 +11,8 @@ import com.google.android.play.agesignals.model.AgeSignalsStatus;
  * Do not read/store install ID, dates, credentials, or detailed age ranges. */
 final class PlayAgeSignals {
     private PlayAgeSignals(){}
-    static boolean required(){return true;}
+    // Only the isolated, no-payment sideload demo uses local adult self-declaration. Production requires the Play signal.
+    static boolean required(){return !SampleAdsPreview.enabled();}
     static void request(Activity a,java.util.function.Consumer<Integer> result){
         try{
             AgeSignalsManager manager=AgeSignalsManagerFactory.create(a.getApplicationContext());
