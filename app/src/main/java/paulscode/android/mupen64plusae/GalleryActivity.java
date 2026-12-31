@@ -133,6 +133,7 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
         new ActivityResultContracts.StartActivityForResult(),result->{
             if(!guardianPending)return;
             guardianPending=false;
+            retro64PrivacyStarted=true;
             PrivacyGate.guardianResult(this,guardianEditing,result.getResultCode()==RESULT_OK,this::retro64PrivacyChanged);
         });
     @Override public void confirmGuardian(boolean editAge){
@@ -216,6 +217,8 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
     private void menuIcon(android.widget.Button button,boolean open){
         android.graphics.drawable.Drawable icon=getDrawable(open?R.drawable.retro64_icon_close:R.drawable.retro64_icon_menu).mutate();
         icon.setTint(retro64CardTextColor());
+        button.setTextSize(0);button.setIncludeFontPadding(false);button.setPadding(0,0,0,0);
+        button.setGravity(android.view.Gravity.CENTER);
         button.setCompoundDrawablesWithIntrinsicBounds(null,icon,null,null);
         button.setCompoundDrawablePadding(0);
         button.setContentDescription(open?"Fechar menu":"Abrir menu");

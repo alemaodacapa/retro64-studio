@@ -181,7 +181,13 @@ public class Retro64StudioActivity extends Activity {
     }
     private void move(int delta){if(playlist.isEmpty())return;index=(index+delta+playlist.size())%playlist.size();resumePosition=0;refreshSelector();load(true);}
     private void load(boolean autoplay){
-        if(playlist.isEmpty())return;ready=false;autoPlay=autoplay;player.stopPlayback();Uri u=playlist.get(index);String mime=getContentResolver().getType(u);player.setVisibility(View.VISIBLE);player.getLayoutParams().height=dp(mime!=null&&mime.startsWith("audio/")?1:150);player.requestLayout();status.setText(name(u)+" • "+(index+1)+"/"+playlist.size());player.setVideoURI(u);savePlayback();
+        if(playlist.isEmpty())return;ready=false;autoPlay=autoplay;player.stopPlayback();Uri u=playlist.get(index);String mime;
+        try{mime=getContentResolver().getType(u);}
+        catch(SecurityException|IllegalArgumentException revoked){
+            status.setText("Arquivo indisponível. Selecione a mídia novamente.");
+            player.setVisibility(View.GONE);return;
+        }
+        player.setVisibility(View.VISIBLE);player.getLayoutParams().height=dp(mime!=null&&mime.startsWith("audio/")?1:150);player.requestLayout();status.setText(name(u)+" • "+(index+1)+"/"+playlist.size());player.setVideoURI(u);savePlayback();
     }
     private void removeCurrent(){if(playlist.isEmpty())return;paulscode.android.mupen64plusae.retro.StudioUi.dialog(this).setTitle("Retirar da playlist?").setMessage("O arquivo original não será excluído.").setNegativeButton("Cancelar",null).setPositiveButton("Retirar",(d,w)->{Uri removed=playlist.remove(index);ready=false;player.stopPlayback();try{getContentResolver().releasePersistableUriPermission(removed,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}index=Math.max(0,Math.min(index,playlist.size()-1));resumePosition=0;refreshSelector();if(playlist.isEmpty()){player.setVisibility(View.GONE);status.setText("Playlist vazia");clock.setText("00:00 / 00:00");seek.setProgress(0);}else load(false);savePlayback();}).show();}
     @Override protected void onActivityResult(int request,int result,Intent data){

@@ -27,7 +27,9 @@ public final class PrivacyGate {
     private static void notifyChanged(Runnable changed){if(changed!=null)changed.run();}
     private static final String APPROVED="guardian_local", RESTRICTED="store_protected";
     private static boolean restricted(Context c){return prefs(c).getBoolean(RESTRICTED,false);}
-    public static boolean canPlay(Context c){
+    private static volatile boolean storePending;
+    public static boolean canPlay(Context c){return !storePending&&familyAllows(c);}
+    private static boolean familyAllows(Context c){
         SharedPreferences p=prefs(c);
         return FamilyPolicy.allowed(p.getInt(AGE,UNKNOWN),p.getBoolean(APPROVED,false),restricted(c));
     }
@@ -40,7 +42,7 @@ public final class PrivacyGate {
         guardian(a,changed);
     }
     private static void guardian(Activity a,Runnable changed){
-        if(!alive(a)||canPlay(a))return;
+        if(!alive(a)||familyAllows(a))return;
         StudioUi.dialog(a).setTitle("Jogos bloqueados")
             .setMessage("Entregue o aparelho ao responsável adulto. Confira a classificação dos jogos. A permissão vale neste aparelho até ser revogada no menu. A confirmação usa o bloqueio de tela do Android e não comprova idade ou parentesco. Anúncios, medição e compras ficam desligados.")
             .setPositiveButton("Sou responsável e autorizo",(d,w)->{
@@ -57,13 +59,14 @@ public final class PrivacyGate {
         askConsent(a,changed);
     }
     public static void clearStoreSignalAtAppStart(Context c){
+        storePending=PlayAgeSignals.required()&&!protectedMode(c);
         if(PlayAgeSignals.required())prefs(c).edit().putBoolean(PLAY_ADULT,false).commit();
     }
     public static void ensure(Activity a,Runnable changed){
         int band=prefs(a).getInt(AGE,UNKNOWN);
         if(band==UNKNOWN||band==MINOR){askAge(a,changed);return;}
-        if(!canPlay(a)){guardian(a,changed);return;}
-        if(band!=ADULT){reconcileMeasurement(a);return;}
+        if(!familyAllows(a)){storePending=false;guardian(a,changed);return;}
+        if(protectedMode(a)||(!storePending&&band!=ADULT)){reconcileMeasurement(a);return;}
         if(PlayAgeSignals.required()&&prefs(a).getInt(AGE,UNKNOWN)!=NOT_DISCLOSED){
             consultStore(a,changed,()->{
                 if(!canPlay(a))guardian(a,changed);else if(!prefs(a).getBoolean(DECIDED,false)&&adult(a))askConsent(a,changed);
@@ -74,6 +77,7 @@ public final class PrivacyGate {
         }
     }
     private static void consultStore(Activity a,Runnable changed,Runnable completed){
+        storePending=true;
         prefs(a).edit().putBoolean(PLAY_ADULT,false).commit();
         reconcileMeasurement(a);notifyChanged(changed);
         java.util.concurrent.atomic.AtomicBoolean settled=new java.util.concurrent.atomic.AtomicBoolean();
@@ -83,9 +87,19 @@ public final class PrivacyGate {
             // Only this coarse safety gate is stored locally. Never use Play's age signal for ad targeting.
             SharedPreferences.Editor update=prefs(a).edit().putBoolean(PLAY_ADULT,lower!=null&&lower>=18);
             if(lower!=null&&lower<=10)update.putBoolean(RESTRICTED,true).putBoolean(ADS,false).putBoolean(ANALYTICS,false);
-            update.commit();
+            if(!update.commit()){a.finish();return;}
+            storePending=false;
             reconcileMeasurement(a);notifyChanged(changed);completed.run();
         };
+        // Do not discard a late child restriction or grant optional services on timeout.
+        a.getWindow().getDecorView().postDelayed(()->{
+            if(storePending&&generation==STORE_REQUEST.get()&&alive(a)&&!settled.get()){
+                StudioUi.dialog(a).setTitle("Aguardando o Google Play")
+                    .setMessage("A consulta de faixa etária ainda não terminou. Verifique sua conexão antes de tentar novamente.")
+                    .setPositiveButton("Tentar novamente",(d,w)->{if(storePending&&generation==STORE_REQUEST.get())consultStore(a,changed,completed);})
+                    .setNegativeButton("Fechar o app",(d,w)->a.finish()).show();
+            }
+        },20000);
         PlayAgeSignals.request(a,receive);
     }
     public static void reconcileMeasurement(Context c){
@@ -122,10 +136,11 @@ public final class PrivacyGate {
     private static void chooseAge(Activity a,int age,Runnable changed){
         // A changed age always revokes prior optional consent before showing choices.
         STORE_REQUEST.incrementAndGet();
-        prefs(a).edit().putInt(AGE,age).putBoolean(APPROVED,false).putBoolean(ANALYTICS,false).putBoolean(ADS,false).putBoolean(DECIDED,false).putBoolean(PLAY_ADULT,false).commit();
+        storePending=false;
+        if(!prefs(a).edit().putInt(AGE,age).putBoolean(APPROVED,false).putBoolean(ANALYTICS,false).putBoolean(ADS,false).putBoolean(DECIDED,false).putBoolean(PLAY_ADULT,false).commit()){a.finish();return;}
         reconcileMeasurement(a);notifyChanged(changed);
         if(!canPlay(a)){guardian(a,changed);return;}
-        if(PlayAgeSignals.required()&&age!=NOT_DISCLOSED)consultStore(a,changed,()->askConsent(a,changed));
+        if(PlayAgeSignals.required()&&!protectedMode(a))consultStore(a,changed,()->askConsent(a,changed));
         else askConsent(a,changed);
     }
     private static void save(Activity a,boolean analytics,boolean googleAds,Runnable changed){
