@@ -17,7 +17,7 @@ def match(root,rid=None,pattern=None,own=True):
         if own and n.get("package")!=pkg:continue
         label=(n.get("text","")+" "+n.get("content-desc","")).strip()
         if rid and n.get("resource-id","").endswith("/"+rid):return n,b
-        if pattern and re.search(pattern,label,re.I):return n,b
+        if pattern and any(re.search(pattern,x.strip(),re.I) for x in (label,n.get("text",""),n.get("content-desc",""))):return n,b
 def find(rid=None,pattern=None,own=True,attempts=8):
     for _ in range(attempts):
         try:
@@ -67,8 +67,12 @@ assert promo and "Teste Jogos por aqui" in promo[0].get("text","")
 report["hubtesters_cta_visible"]=True;save(report);snap("01-home-with-hubtesters")
 # English system -> Portuguese native configuration menu.
 tap(find(rid="retro64ThemeToggle"));tap(scroll_find(pattern=r"^Configurações$"))
-assert find(pattern=r"^Biblioteca$",attempts=5), "Portuguese Library settings not found"
-assert find(pattern=r"^Ferramentas$",attempts=3) or scroll_find(pattern=r"^Ferramentas$",max_swipes=3)
+snap("02-drawer-open")
+if not find(pattern=r"^Biblioteca$",attempts=1):
+    tap(find(pattern=r"^Configurações$",attempts=4))
+snap("02-drawer-expanded")
+assert find(pattern=r"^Biblioteca$",attempts=4), "Portuguese Library settings not found"
+assert find(pattern=r"^Áudio$",attempts=2) or scroll_find(pattern=r"^Áudio$",max_swipes=3)
 report["settings_menu_ptbr"]=True;save(report);snap("02-portuguese-settings")
 sh("input","keyevent","BACK");time.sleep(.5)
 # Import the public-domain ROM via actual file picker (no gameplay).
@@ -123,15 +127,17 @@ else:
     sh("input","keyevent","BACK");time.sleep(.6);save(report)
 # Verify actual settings alternative and localized label.
 # Select ROM via card title, not +.
-rom_title=find(rid="text1",attempts=5)
+rom_title=find(pattern=r"SaveTest",attempts=5)
 if rom_title is None:
-    tap(find(rid="retro64NavGames"));rom_title=find(rid="text1",attempts=8)
+    tap(find(rid="retro64NavGames"));rom_title=find(pattern=r"SaveTest",attempts=8)
 assert rom_title, "ROM title not found"
 tap(rom_title)
+snap("06-rom-menu")
 settings=scroll_find(pattern=r"^Configurações$")
 assert settings, "Per-ROM settings not visible"
 tap(settings)
 swap=scroll_find(pattern=r"^Trocar capa$",max_swipes=16)
+snap("06-game-settings")
 assert swap, "Portuguese per-ROM cover option missing"
 report["settings_cover_route_visible"]=True;save(report);snap("06-cover-option-in-settings")
 sh("input","keyevent","BACK");time.sleep(.6);sh("input","keyevent","BACK");time.sleep(.5)
