@@ -4,5 +4,5 @@ import android.app.Activity;
 final class PlayAgeSignals {
     private PlayAgeSignals(){}
     static boolean required(){return false;}
-    static void request(Activity a,java.util.function.Consumer<Boolean> result){result.accept(false);}
+    static void request(Activity a,java.util.function.Consumer<Integer> result){result.accept(null);}
 }

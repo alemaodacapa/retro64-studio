@@ -202,6 +202,7 @@ public class ActivityHelper
          String romHeaderName, byte romCountryCode, String romArtPath, String romGoodName, String romDisplayName,
          boolean doRestart)
     {
+        if(!paulscode.android.mupen64plusae.retro.PrivacyGate.canPlay(context))return;
         Intent intent = new Intent( context, GameActivity.class );
         intent.putExtra( Keys.ROM_PATH, romPath );
         intent.putExtra( Keys.ZIP_PATH, zipPath );

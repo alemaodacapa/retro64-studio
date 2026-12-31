@@ -286,7 +286,7 @@
 </string>
   <string name="cheatNotes_none">(merkintöjä ei saatavilla tälle huijakselle)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Huijauseditori</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Huijauseditori</string>
     <string name="cheatEditor_delete">Poista huijaus</string>
   <string name="cheatEditor_confirm">Oletko varma?</string>
     <!--Hi-Res Texture Unpacking-->

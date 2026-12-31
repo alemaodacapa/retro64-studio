@@ -12,8 +12,8 @@ plugins.withId('com.android.application') {
     android {
         defaultConfig {
             targetSdk = 36
-            versionCode = 409
-            versionName = "3.0.409 (monetization QA)"
+            versionCode = 410
+            versionName = "3.0.410 (Studio QA)"
         }
     }
 }

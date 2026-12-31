@@ -289,6 +289,7 @@ public class GalleryItem
                                 activity.galleryHalfSpacing, activity.galleryHalfSpacing,
                                 activity.galleryHalfSpacing );
                         tv1.setPadding( 0, 0, 0, 0 );
+                        tv1.setMaxLines(2);tv1.setEllipsize(android.text.TextUtils.TruncateAt.END);tv1.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                         tv1.setTextSize( TypedValue.COMPLEX_UNIT_DIP, 13.0f*item.scale );
                         artView.setVisibility( View.VISIBLE );
 
@@ -296,7 +297,7 @@ public class GalleryItem
                         android.graphics.drawable.GradientDrawable frame=new android.graphics.drawable.GradientDrawable();
                         frame.setCornerRadius(10*activity.getResources().getDisplayMetrics().density);
                         frame.setColor(0xff0b251b);frame.setStroke(1,0xff26a66e);
-                        artView.setBackground(frame);artView.setClipToOutline(true);artView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        artView.setBackground(frame);artView.setClipToOutline(true);artView.setScaleType(ImageView.ScaleType.CENTER_CROP);
 
                         //Load the real cover art in a background task
                         mLoadBitMapTask.loadInBackGround(holder.hashCode(), activity.retro64ArtPath(item,false), artView);

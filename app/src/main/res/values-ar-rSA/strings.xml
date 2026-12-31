@@ -242,7 +242,7 @@
   <string name="cheatNotes_title">ملاحظات</string>
   <string name="cheatNotes_none">(لا يوجد ملاحظات على هاذا الهاك)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">محرر الهاك</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">محرر الهاك</string>
     <string name="cheatEditor_delete">حذف الهاك</string>
   <string name="cheatEditor_confirm">هل انت متاكد؟</string>
     <!--Hi-Res Texture Unpacking-->
@@ -254,7 +254,7 @@
   <!--Seek Bar Preference-->
   <string name="seekBarPreference_summary">%1$d %2$s</string>
   <!--Path Preference-->
-  <string name="pathPreference_parentFolder">المجلد الاول</string>j
+  <string name="pathPreference_parentFolder">المجلد الاول</string>
   <!--Player Mapping-->
   <string name="playerMap_deviceWithoutName">الجهاز %1$d</string>
   <string name="playerMapPreference_popupTitle">الاعب %1$d</string>

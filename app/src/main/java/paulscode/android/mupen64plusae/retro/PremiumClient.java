@@ -163,14 +163,14 @@ public final class PremiumClient {
             bmp.setPixels(pixels,0,matrix.getWidth(),0,0,matrix.getWidth(),matrix.getHeight());android.widget.ImageView qr=new android.widget.ImageView(a);qr.setImageBitmap(bmp);qr.setAdjustViewBounds(true);int side=(int)(240*a.getResources().getDisplayMetrics().density);android.widget.LinearLayout.LayoutParams lp=new android.widget.LinearLayout.LayoutParams(side,side);lp.gravity=android.view.Gravity.CENTER;root.addView(qr,lp);
         }catch(Exception ignored){notify(a,"Use Pix copia e cola.");}
         android.widget.ScrollView sc=new android.widget.ScrollView(a);sc.addView(root);
-        new AlertDialog.Builder(a).setTitle("Pix alternativo • R$ 5,00").setView(sc).setNegativeButton("Fechar",null)
+        paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle("Pix alternativo • R$ 5,00").setView(sc).setNegativeButton("Fechar",null)
             .setNeutralButton("Copiar Pix",(d,w)->{ClipboardManager cb=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null){cb.setPrimaryClip(ClipData.newPlainText("Pix Retro64",payload));notify(a,"Pix copia e cola copiado.");}})
             .setPositiveButton("Verificar pagamento",(d,w)->refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo":"Pagamento ainda pendente de conciliação.");})).show();
     }
     private static void checkout(Activity a,Runnable changed,boolean pixOnly){
         if(!direct(a)){notify(a,"Compras ainda não disponíveis nesta versão.");return;}
         if(hub(a)&&!pixOnly){EditText email=new EditText(a);email.setSingleLine(true);email.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);email.setHint("E-mail do comprador");
-            new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00").setMessage("Pagamento único no checkout oficial do Mercado Pago. Os meios de pagamento disponíveis são exibidos pelo provedor. Informe seu e-mail.").setView(email).setNegativeButton("Cancelar",null).setPositiveButton("Pagar no Mercado Pago",(d,w)->{String value=email.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){notify(a,"E-mail inválido.");return;}startCheckout(a,changed,false,value);}).show();return;}
+            paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle("Retro64 Studio Premium — R$ 5,00").setMessage("Pagamento único no checkout oficial do Mercado Pago. Os meios de pagamento disponíveis são exibidos pelo provedor. Informe seu e-mail.").setView(email).setNegativeButton("Cancelar",null).setPositiveButton("Pagar no Mercado Pago",(d,w)->{String value=email.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(value).matches()){notify(a,"E-mail inválido.");return;}startCheckout(a,changed,false,value);}).show();return;}
         startCheckout(a,changed,pixOnly,null);
     }
     private static void startCheckout(Activity a,Runnable changed,boolean pixOnly,String email){
@@ -189,7 +189,7 @@ public final class PremiumClient {
     }
     private static void restore(Activity a,Runnable changed){
         EditText input=new EditText(a);input.setSingleLine(true);input.setHint("Código privado de recuperação");
-        new AlertDialog.Builder(a).setTitle("Restaurar Premium").setMessage("Use o código privado salvo na compra. Não compartilhe esse código.").setView(input).setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
+        paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle("Restaurar Premium").setMessage("Use o código privado salvo na compra. Não compartilhe esse código.").setView(input).setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,w)->{
             String key=input.getText().toString().trim().toLowerCase(Locale.ROOT);if(!key.matches("[a-f0-9]{64}")){notify(a,"Código inválido.");return;}
             new Thread(()->{try{JSONObject result=request(a,"status",key);a.runOnUiThread(()->{if(!alive(a))return;if(EntitlementPolicy.resolve(false,result.optBoolean("live_mode",false),result.has("known"),result.optBoolean("known",false),result.has("premium"),result.optBoolean("premium",false))){
                 prefs(a).edit().putString("recovery",key).putBoolean("verified_premium",true).commit();entitlementChanged(a);changed.run();notify(a,"Premium restaurado.");
@@ -207,7 +207,7 @@ public final class PremiumClient {
     private static void checkoutPaypal(Activity a,Runnable changed){
         if(play()||!DirectSupport.available(a)||!hub(a))return;
         if(active(a)){notify(a,"Premium já está ativo.");return;}
-        new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium — R$ 5,00")
+        paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle("Retro64 Studio Premium — R$ 5,00")
             .setMessage("Pagamento único pelo PayPal. Remove os anúncios do app após confirmação do pagamento. Salve seu código de recuperação depois de iniciar a compra. Não há assinatura.")
             .setNegativeButton("Cancelar",null).setPositiveButton("Pagar com PayPal",(d,w)->{
                 if(active(a)){notify(a,"Premium já está ativo.");return;}
@@ -274,7 +274,7 @@ public final class PremiumClient {
     public static void show(Activity a,Runnable changed){
         if(play()){PlayPremium.show(a,changed);return;}
         if(!direct(a)){
-            new AlertDialog.Builder(a).setTitle("Retro64 Studio Premium").setMessage("Compras ainda não disponíveis nesta versão.").setPositiveButton("Fechar",null).show();
+            paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle("Retro64 Studio Premium").setMessage("Compras ainda não disponíveis nesta versão.").setPositiveButton("Fechar",null).show();
             return;
         }
         notify(a,"Consultando opções de pagamento…");
@@ -298,7 +298,7 @@ public final class PremiumClient {
         if(!PrivacyGate.showHouse(a)&&!active(a))choices.add("Compras: consulte a faixa etária nas configurações");
         choices.addAll(Arrays.asList("Verificar pagamento","Salvar código de recuperação","Restaurar compra"));
         String[] options=choices.toArray(new String[0]);
-        new AlertDialog.Builder(a).setTitle(active(a)?"Retro64 Studio • Premium ativo":"Retro64 Studio Premium • vitalício").setItems(options,(d,n)->{
+        paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle(active(a)?"Retro64 Studio • Premium ativo":"Retro64 Studio Premium • vitalício").setItems(options,(d,n)->{
             String opt=options[n];if(opt.contains("Mercado Pago —"))checkout(a,changed,false);
             else if(opt.startsWith("PayPal —"))checkoutPaypal(a,changed);
             else if(opt.startsWith("Pix alternativo"))checkout(a,changed,true);
@@ -307,7 +307,7 @@ public final class PremiumClient {
             else if(opt.startsWith("Verificar")){if(code(a).isEmpty())notify(a,"Nenhuma compra iniciada. Use Restaurar compra se já pagou.");else {notify(a,"Verificando licença no servidor…");refresh(a,()->{changed.run();notify(a,active(a)?"Premium ativo — sem anúncios":"Licença ainda não confirmada.");});}}
             else if(opt.startsWith("Salvar")){
                 String key=code(a);if(key.isEmpty()){notify(a,"Inicie uma compra antes de salvar o código.");return;}
-                new AlertDialog.Builder(a).setTitle("Código privado de recuperação").setMessage("Guarde em local protegido. Quem tem este código pode restaurar a licença. Não compartilhe.").setNegativeButton("Fechar",null).setPositiveButton("Copiar",(x,y)->{
+                paulscode.android.mupen64plusae.retro.StudioUi.dialog(a).setTitle("Código privado de recuperação").setMessage("Guarde em local protegido. Quem tem este código pode restaurar a licença. Não compartilhe.").setNegativeButton("Fechar",null).setPositiveButton("Copiar",(x,y)->{
                     ClipboardManager cb=(ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);if(cb!=null){ClipData clip=ClipData.newPlainText("Retro64 — código privado",key);if(android.os.Build.VERSION.SDK_INT>=33){android.os.PersistableBundle extra=new android.os.PersistableBundle();extra.putBoolean("android.content.extra.IS_SENSITIVE",true);clip.getDescription().setExtras(extra);}cb.setPrimaryClip(clip);notify(a,"Código copiado.");}
                 }).show();
             }else restore(a,changed);

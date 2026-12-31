@@ -283,7 +283,7 @@
   <string name="cheatNotes_title">Notes</string>
   <string name="cheatNotes_none">(no notes available for this cheat)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Cheat editor</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Cheat editor</string>
   <string name="cheatEditor_delete">Delete cheat</string>
   <string name="cheatEditor_confirm">Are you sure?</string>
   <!--Hi-Res Texture Unpacking-->

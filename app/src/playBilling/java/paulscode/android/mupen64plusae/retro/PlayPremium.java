@@ -170,24 +170,24 @@ final class PlayPremium {
         onMain(() -> {
             if (!alive(activity)) return;
             if (BuildConfig.RETRO64_CLOSED_OFFLINE) {
-                new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+                StudioUi.dialog(activity).setTitle("Retro64 Studio Premium")
                     .setMessage("Esta edição de teste é gratuita e sem anúncios. A compra Premium e a restauração estão temporariamente indisponíveis. Todos os recursos do emulador continuam acessíveis.")
                     .setPositiveButton("Fechar", null).show();return;
             }
             if (PUBLIC_KEY.isEmpty()) {
-                new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+                StudioUi.dialog(activity).setTitle("Retro64 Studio Premium")
                         .setMessage("O pagamento pela Google Play estará disponível na versão oficial assinada.")
                         .setPositiveButton("Fechar", null).show();
                 return;
             }
             if(!PrivacyGate.canAccessPurchases(activity)){
-                new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+                StudioUi.dialog(activity).setTitle("Retro64 Studio Premium")
                     .setMessage(PremiumClient.active(activity)?"Premium ativo. Publicidade desativada.":"Compras e restauração exigem faixa etária adulta confirmada pela Google Play. O modo gratuito continua acessível.")
                     .setPositiveButton("Fechar",null).show();return;
             }
             PlayPremium billing = get(activity);
             boolean premium = PremiumClient.active(activity);
-            new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+            StudioUi.dialog(activity).setTitle("Retro64 Studio Premium")
                     .setMessage(premium ? "Premium ativo. Publicidade desativada."
                             : "Desbloqueie a versão sem anúncios com um pagamento único pela Google Play. Sem assinatura mensal.")
                     .setNegativeButton("Fechar", null)
@@ -307,7 +307,7 @@ final class PlayPremium {
                             return;
                         }
                         ProductDetails chosen = selected;
-                        new AlertDialog.Builder(activity).setTitle("Confirmar Premium")
+                        StudioUi.dialog(activity).setTitle("Confirmar Premium")
                                 .setMessage("Pagamento único: " + offer.getFormattedPrice()
                                         + "\nRemoção de anúncios. A confirmação e o pagamento são feitos pela Google Play."
                                         + (BuildConfig.RETRO64_MONETIZATION_QA?"\nQA privado: use somente conta de testador de licença. Na folha da Google Play, confirme que o pagamento é de teste; cancele se não for.":""))

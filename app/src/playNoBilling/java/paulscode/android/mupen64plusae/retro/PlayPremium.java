@@ -12,7 +12,7 @@ final class PlayPremium {
     static void refresh(Activity activity,Runnable changed){}
     static void show(Activity activity,Runnable changed){
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        new AlertDialog.Builder(activity).setTitle("Retro64 Studio Premium")
+        StudioUi.dialog(activity).setTitle("Retro64 Studio Premium")
             .setMessage("Esta edição de teste é gratuita e sem anúncios. A compra Premium e a restauração estão temporariamente indisponíveis. Todos os recursos do emulador continuam acessíveis.")
             .setPositiveButton("Fechar",null).show();
     }

@@ -254,7 +254,7 @@
   <string name="cheatNotes_title">Opmerkingen</string>
   <string name="cheatNotes_none">(geen opmerkingen beschikbaar voor deze cheat)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Cheat editor</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Cheat editor</string>
     <string name="cheatEditor_delete">Verwijder cheat</string>
   <string name="cheatEditor_confirm">Weet u het zeker?</string>
     <!--Hi-Res Texture Unpacking-->

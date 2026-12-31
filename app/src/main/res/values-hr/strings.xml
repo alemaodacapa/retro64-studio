@@ -285,7 +285,7 @@
   <string name="cheatNotes_title">Detalji</string>
   <string name="cheatNotes_none">(nema detalja)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Uređivanje opcija za varanje</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Uređivanje opcija za varanje</string>
     <string name="cheatEditor_delete">Obriši</string>
   <string name="cheatEditor_confirm">Jeste li sigurni?</string>
     <!--Hi-Res Texture Unpacking-->

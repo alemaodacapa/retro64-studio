@@ -141,7 +141,7 @@
    <string name="toast_overwritingFile">Перезапись %1$s…</string>
    <string name="toast_savingScreenshot">Сохранение скриншота…</string>
    <string name="toast_canceling">Отмена…</string>
-   <string name="toast_pleaseWait">Пожалуйста, подождите…</string>\
+   <string name="toast_pleaseWait">Пожалуйста, подождите…</string>
    <string name="toast_paused">Пауза…</string>
    <string name="toast_running">Выполняется…</string>
    <string name="toast_shutting_down">Сохранение кэша текстур…</string>

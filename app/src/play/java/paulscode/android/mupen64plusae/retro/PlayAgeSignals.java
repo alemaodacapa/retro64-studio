@@ -12,19 +12,19 @@ import com.google.android.play.agesignals.model.AgeSignalsStatus;
 final class PlayAgeSignals {
     private PlayAgeSignals(){}
     static boolean required(){return true;}
-    static void request(Activity a,java.util.function.Consumer<Boolean> result){
+    static void request(Activity a,java.util.function.Consumer<Integer> result){
         try{
             AgeSignalsManager manager=AgeSignalsManagerFactory.create(a.getApplicationContext());
             manager.requestAgeSignalsAccess(AgeSignalsAccessRequest.builder().setActivity(a).build())
                 .addOnSuccessListener(access->{
-                    if(!Integer.valueOf(AgeSignalsStatus.SHARED).equals(access.ageSignalsStatus())){result.accept(false);return;}
+                    if(!Integer.valueOf(AgeSignalsStatus.SHARED).equals(access.ageSignalsStatus())){result.accept(null);return;}
                     manager.checkAgeSignals(AgeSignalsRequest.builder().build())
                         .addOnSuccessListener(signal->{
                             Integer lower=signal.ageLower();
                             // Only an affirmative 18+ signal permits optional services. Unknown/declined stays safe.
-                            result.accept(lower!=null&&lower>=18);
-                        }).addOnFailureListener(error->result.accept(false));
-                }).addOnFailureListener(error->result.accept(false));
-        }catch(RuntimeException unavailable){result.accept(false);}
+                            result.accept(lower);
+                        }).addOnFailureListener(error->result.accept(null));
+                }).addOnFailureListener(error->result.accept(null));
+        }catch(RuntimeException unavailable){result.accept(null);}
     }
 }

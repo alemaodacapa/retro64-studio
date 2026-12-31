@@ -706,6 +706,15 @@ public class GameActivity extends AppCompatActivity implements PromptConfirmList
         mOverlay = findViewById(R.id.gameOverlay);
         mFpsOverlay = findViewById(R.id.fpsOverlay);
         mDrawerLayout = findViewById(R.id.drawerLayout);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(mDrawerLayout,(root,insets)->{
+            androidx.core.graphics.Insets bars=insets.getInsetsIgnoringVisibility(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() |
+                androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            View content=((android.view.ViewGroup)root).getChildAt(0);
+            content.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            return insets;
+        });
+        androidx.core.view.ViewCompat.requestApplyInsets(mDrawerLayout);
         mGameSidebar = findViewById(R.id.gameSidebar);
         retro64GameTools();
 

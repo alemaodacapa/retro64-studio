@@ -301,7 +301,7 @@
   <string name="cheatNotes_title">Notas</string>
   <string name="cheatNotes_none">(sem notas disponíveis para esse Cheat)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Editor de cheats</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Editor de cheats</string>
     <string name="cheatEditor_delete">Apagar cheat</string>
   <string name="cheatEditor_confirm">Você tem certeza?</string>
     <!--Hi-Res Texture Unpacking-->

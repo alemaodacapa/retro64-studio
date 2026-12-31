@@ -265,7 +265,7 @@
   <string name="cheatNotes_title">Note</string>
   <string name="cheatNotes_none">(Niente note disponibili per questi trucchi)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Editor trucchi</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Editor trucchi</string>
     <string name="cheatEditor_delete">Elimina trucco</string>
   <string name="cheatEditor_confirm">Confermi?</string>
     <!--Hi-Res Texture Unpacking-->

@@ -288,7 +288,7 @@
   <string name="cheatNotes_title">Remarques</string>
   <string name="cheatNotes_none">(Aucune remarque n\'est disponible pour ce cheat)</string>
   <!--Cheat Editor-->
-  <string name="menuItem_cheatEditor">Éditeur de cheat</string>cheatEditor_empty
+  <string name="menuItem_cheatEditor">Éditeur de cheat</string>
     <string name="cheatEditor_delete">Supprimer cheat</string>
   <string name="cheatEditor_confirm">Êtes-vous sûr ?</string>
     <!--Hi-Res Texture Unpacking-->

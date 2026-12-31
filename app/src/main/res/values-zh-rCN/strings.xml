@@ -496,7 +496,7 @@
     <string name="useHighPriorityThread_summary">核心将使用高优先级线程运行，这可能会导致某些设备上的卡顿</string>
     <string name="useHighPriorityThread_title">使用高优先级线程</string>
     <string name="controller_buttonSensor">切换传感器按钮</string>
-    <string name="inputMapActivity_toggle_sensor">切换传感器</string>getView().findViewById
+    <string name="inputMapActivity_toggle_sensor">切换传感器</string>
     <string name="touchscreenStyle_entryCustom">自定义</string>
     <string name="categoryAngrylion_title">Angrylion 设置</string>
     <string name="cheatEditor_add">添加作弊</string>

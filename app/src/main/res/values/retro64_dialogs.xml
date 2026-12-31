@@ -1,0 +1,14 @@
+<resources>
+    <style name="StudioNight" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/studio_night</item>
+        <item name="android:colorAccent">#50FFC0</item>
+        <item name="android:textColorPrimary">#F8FFFB</item>
+        <item name="android:textColorSecondary">#D0EADC</item>
+    </style>
+    <style name="StudioPaper" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/studio_paper</item>
+        <item name="android:colorAccent">#006548</item>
+        <item name="android:textColorPrimary">#101F19</item>
+        <item name="android:textColorSecondary">#254239</item>
+    </style>
+</resources>
