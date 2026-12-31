@@ -15,6 +15,7 @@ public final class SampleAdsPreview {
             && !BuildConfig.RETRO64_MEDIATION_QA
             && !BuildConfig.RETRO64_ANALYTICS_ENABLED
             && BuildConfig.RETRO64_PLAY_BILLING_PUBLIC_KEY.isEmpty()
-            && "br.com.hubplayer.retro64studio.ads410preview".equals(BuildConfig.APPLICATION_ID);
+            && ("br.com.hubplayer.retro64studio.ads410preview".equals(BuildConfig.APPLICATION_ID)
+            || "br.com.hubplayer.retro64studio.design410preview".equals(BuildConfig.APPLICATION_ID));
     }
 }

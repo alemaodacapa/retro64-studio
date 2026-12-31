@@ -39,8 +39,8 @@ public class Retro64StudioActivity extends Activity {
     private boolean updatingSelector;
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView label(String value,int size,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(7),0,dp(7));return v;}
-    private android.graphics.drawable.GradientDrawable panel(int fill,int stroke,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
-    private Button button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(fg);b.setTextSize(13);b.setMinHeight(dp(48));b.setGravity(android.view.Gravity.CENTER);b.setIncludeFontPadding(false);b.setPadding(dp(5),dp(5),dp(5),dp(5));b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x3377ffaa),panel(buttonBg,accent,12),null));b.setOnClickListener(v->action.run());return b;}
+    private android.graphics.drawable.GradientDrawable panel(int fill,int stroke,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);d.setColors(new int[]{fill,fill});d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
+    private Button button(String title,Runnable action){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(fg);b.setTextSize(14);b.setMinHeight(dp(48));b.setGravity(android.view.Gravity.CENTER);b.setIncludeFontPadding(false);b.setPadding(dp(5),dp(5),dp(5),dp(5));b.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x3377ffaa),StudioUi.surface(this,light?0xfff0fbf5:0xff083426,buttonBg,light?0xff13815e:0xff1ea572,13),null));b.setOnClickListener(v->action.run());return b;}
     private void add(LinearLayout root,View v){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);root.addView(v,p);}
     private void addRow(LinearLayout root,Button... buttons){LinearLayout row=new LinearLayout(this);for(Button b:buttons){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);row.addView(b,p);}add(root,row);}
     private void applyIcon(Button b,String name,int color){
@@ -57,12 +57,12 @@ public class Retro64StudioActivity extends Activity {
             case "premium"->R.drawable.retro64_icon_premium;
             default->R.drawable.retro64_icon_media;
         };
-        if(id!=0){android.graphics.drawable.Drawable d=getDrawable(id).mutate();d.setTint(color);b.setCompoundDrawablesWithIntrinsicBounds(null,d,null,null);b.setCompoundDrawablePadding(dp(3));}
+        if(id!=0){android.graphics.drawable.Drawable d=getDrawable(id).mutate();d.setTint(color);int size=dp(b.getMinHeight()>=dp(88)?34:24);d.setBounds(0,0,size,size);b.setCompoundDrawables(null,d,null,null);b.setCompoundDrawablePadding(dp(5));}
     }
     private Button tile(String icon,String title,String detail,Runnable action){Button b=button(title+"\n"+detail,action);b.setMinHeight(dp(88));b.setGravity(android.view.Gravity.CENTER);applyIcon(b,icon,light?accent:switch(icon){
             case "record"->0xffff5054;case "camera","wave"->0xff25c6ff;
             case "trim"->0xffcb78ff;case "photo"->0xff72f93a;default->0xff18ffdb;});
-        b.setMinHeight(dp(104));b.setMaxLines(3);
+        b.setMinHeight(dp(102));b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);b.setMaxLines(3);
         b.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);return b;}
     private void transport(Button b,int id){
         if(Integer.valueOf(id).equals(b.getTag()))return;
@@ -89,7 +89,7 @@ public class Retro64StudioActivity extends Activity {
         getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
         getWindow().getDecorView().setSystemUiVisibility(light?(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR):0);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(16),dp(18),dp(20));scroll.addView(root);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(12),dp(12),dp(12),dp(16));scroll.addView(root);
         LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setBackgroundColor(bg);
         shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout footer=new LinearLayout(this);footer.setOrientation(0);footer.setPadding(dp(6),dp(3),dp(6),dp(3));shell.addView(footer,new LinearLayout.LayoutParams(-1,-2));
@@ -105,8 +105,8 @@ public class Retro64StudioActivity extends Activity {
             Button tab=button(t,()->{});LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(48),1);tp.setMargins(dp(3),0,dp(3),0);tabs.addView(tab,tp);
             tab.setTag(t);tab.setMaxLines(1);tab.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         }
-        LinearLayout mediaCard=new LinearLayout(this);mediaCard.setOrientation(1);mediaCard.setPadding(dp(12),dp(10),dp(12),dp(12));mediaCard.setBackground(panel(buttonBg,accent,16));add(root,mediaCard);
-        status=label("Minha playlist",18,fg);
+        LinearLayout mediaCard=new LinearLayout(this);mediaCard.setOrientation(1);mediaCard.setPadding(dp(12),dp(10),dp(12),dp(12));mediaCard.setBackground(StudioUi.surface(this,light?0xfff1fbf6:0xff07382a,light?0xffe2f1e8:0xff020f0a,accent,18));add(root,mediaCard);
+        status=label("Minha playlist",19,fg);
         status.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         status.setMaxLines(2);status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         android.graphics.drawable.Drawable note=getDrawable(R.drawable.retro64_icon_note).mutate();
@@ -132,10 +132,11 @@ public class Retro64StudioActivity extends Activity {
         remove=button("Retirar",this::removeCurrent);share=button("Compartilhar",()->{if(!playlist.isEmpty())shareUri(playlist.get(index));});addRow(mediaCard,remove,share);
         LinearLayout toolsCard=new LinearLayout(this);toolsCard.setOrientation(1);add(root,toolsCard);
         trimVideo=tile("scissors","Recortar vídeo","MP4",()->edit(false,false));trimAudio=tile("trim","Recortar áudio","WAV",()->edit(true,false));extractAudio=tile("wave","Extrair áudio","WAV · 48 kHz",()->edit(true,true));
-        Button record=tile("record","Gravar tela","No jogo",this::unavailable),shot=tile("camera","Screenshot","No jogo",this::unavailable),convert=tile("photo","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
+        Button record=tile("record","Gravar tela","No jogo",this::unavailable),shot=tile("camera","Capturar tela","No jogo",this::unavailable),convert=tile("photo","Converter","JPG · PNG · WebP",()->pick(SELECT_IMAGE));
         addRow(toolsCard,record,shot,extractAudio);addRow(toolsCard,trimVideo,trimAudio,convert);
         LinearLayout premiumCard=new LinearLayout(this);premiumCard.setOrientation(1);premiumCard.setPadding(dp(12),dp(8),dp(12),dp(8));premiumCard.setBackground(StudioUi.surface(this,light?0xffdcffed:0xff004924,buttonBg,accent,18));add(root,premiumCard);
-        add(premiumCard,label("Retro64 Studio Premium",21,fg));
+        TextView premiumHeading=label("Retro64 Studio Premium",20,fg);premiumHeading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        android.graphics.drawable.Drawable crown=getDrawable(R.drawable.retro64_icon_premium).mutate();crown.setTint(light?0xff8a6300:0xffffd441);crown.setBounds(0,0,dp(34),dp(34));premiumHeading.setCompoundDrawables(crown,null,null,null);premiumHeading.setCompoundDrawablePadding(dp(9));add(premiumCard,premiumHeading);
         add(premiumCard,label("Sem anúncios · Pagamento único",13,muted));
         premiumButton=button("Sobre Premium",this::premium);premiumButton.setBackground(panel(0xffffd34c,0xfff5c431,16));premiumButton.setTextColor(0xff251c00);add(premiumCard,premiumButton);updatePremiumButton();
         String[] navLabels={"Início","Jogos","Studio","Mídia","Premium"};
@@ -143,7 +144,7 @@ public class Retro64StudioActivity extends Activity {
         Runnable[] navActions={()->returnToLibrary(0),()->returnToLibrary(1),()->scroll.smoothScrollTo(0,0),()->scroll.smoothScrollTo(0,mediaCard.getTop()),this::premium};
         for(int n=0;n<navLabels.length;n++){
             Button b=button(navLabels[n],navActions[n]);b.setTextSize(11);b.setMaxLines(1);b.setAutoSizeTextTypeUniformWithConfiguration(9,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);b.setBackgroundColor(0);
-            if(n==2){b.setBackground(panel(accent,accent,12));b.setTextColor(light?0xffffffff:0xff052419);}
+            if(n==2){b.setBackground(StudioUi.surface(this,light?0xffcceedd:0xff0c4c32,light?0xffe9f7f0:0xff06281b,light?0xff23966b:0xff24d881,14));b.setTextColor(light?0xff115136:0xff61ffa5);}
             applyIcon(b,navIcons[n],n==4?(light?0xff765800:0xffffcf33):b.getCurrentTextColor());
             LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(0,dp(56),1);np.setMargins(dp(2),0,dp(2),0);footer.addView(b,np);
         }

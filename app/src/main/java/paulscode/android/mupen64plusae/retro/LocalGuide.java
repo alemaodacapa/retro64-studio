@@ -7,7 +7,7 @@ public final class LocalGuide {
     private LocalGuide(){}
     private static final String[][] DATA={
         {"capa imagem foto galeria capa trocar banner arte personalizar adicionar capa biblioteca",
-            "Selecione o jogo na coleção. Abra o menu e escolha Capa da galeria ou Banner da galeria. Só a imagem escolhida será copiada."},
+            "Toque no + verde da capa e escolha uma imagem da galeria. Também é possível abrir o jogo > Configurações > Trocar capa, ou usar o menu > Trocar capa da galeria. Sem capa, aparece o jacaré. A imagem fica no aparelho."},
         {"importar jogar rom roms arquivo jogos adicionar jogo abrir carregar pasta biblioteca",
             "Use Importar ROM, escolha a pasta e permita a leitura no seletor do Android. Use jogos autorizados. Quando a busca terminar, abra Jogos e toque na capa."},
         {"lento travando engasga desempenho fps perfil resolução aquecendo tela preta velocidade melhorar travou",

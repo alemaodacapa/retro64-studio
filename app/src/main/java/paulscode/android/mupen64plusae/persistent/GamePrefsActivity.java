@@ -136,14 +136,13 @@ public class GamePrefsActivity extends AppCompatPreferenceActivity implements On
                     Preference currentPreference = findPreference(mCurrentFilePickerKey);
                     if (currentPreference != null && fileUri != null) {
 
-                        if (!mAppData.useLegacyFileBrowser) {
-                            getContentResolver().takePersistableUriPermission(fileUri, Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                        }
-
                         if (mCurrentFilePickerKey.equals(GamePrefs.CHANGE_COVERT_ART)) {
                             copyGalleryImageAndUpdateConfig(fileUri);
                         } else {
+                            if (!mAppData.useLegacyFileBrowser) {
+                                try{getContentResolver().takePersistableUriPermission(fileUri, Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(SecurityException ignored){}
+                            }
                             DocumentFile file = FileUtil.getDocumentFileSingle(this, fileUri);
                             String summary = file == null ? "" : file.getName();
                             currentPreference.setSummary(summary);
@@ -384,23 +383,22 @@ public class GamePrefsActivity extends AppCompatPreferenceActivity implements On
 
     private void copyGalleryImageAndUpdateConfig(Uri uri)
     {
-        if (FileUtil.isFileImage(getApplicationContext(), uri)) {
-            DocumentFile file = FileUtil.getDocumentFileSingle(getApplicationContext(), uri);
-            if (file != null && FileUtil.copyFolder(getApplicationContext(), file, new File(mGlobalPrefs.coverArtDir + "/" + file.getName() ), true )) {
-
-                ConfigFile configFile = new ConfigFile(mGlobalPrefs.romInfoCacheCfg);
-                configFile.put(mRomMd5, "artPath", mGlobalPrefs.coverArtDir + "/" + file.getName());
-                configFile.save();
-            }
-        }
+        final String md5=mRomMd5;
+        new Thread(()->{
+            try{
+                paulscode.android.mupen64plusae.retro.CoverArtStore.write(this,md5,false,uri);
+                runOnUiThread(()->{if(!isDestroyed())android.widget.Toast.makeText(this,"Capa atualizada",android.widget.Toast.LENGTH_SHORT).show();});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed())android.widget.Toast.makeText(this,"Não foi possível importar a imagem",android.widget.Toast.LENGTH_LONG).show();});}
+        },"Retro64-cover-settings").start();
     }
 
     private void clearCoverArt()
     {
+        if(!paulscode.android.mupen64plusae.retro.CoverArtStore.clear(this,mRomMd5)){android.widget.Toast.makeText(this,"Não foi possível limpar a capa",android.widget.Toast.LENGTH_SHORT).show();return;}
         RomDatabase romDatabase = RomDatabase.getInstance();
         RomDetail detail = romDatabase.lookupByMd5WithFallback( mRomMd5, mRomDisplayName, mRomCrc, CountryCode.getCountryCode(mRomCountryCode) );
         ConfigFile configFile = new ConfigFile(mGlobalPrefs.romInfoCacheCfg);
-        configFile.put(mRomMd5, "artPath", mGlobalPrefs.coverArtDir + "/" + detail.artName);
+        configFile.put(mRomMd5, "artPath", mGlobalPrefs.coverArtDir + "/" + (detail==null?"":detail.artName));
         configFile.save();
 
         Notifier.showToast(getApplicationContext(), R.string.actionClearGameCoverArt_toast);

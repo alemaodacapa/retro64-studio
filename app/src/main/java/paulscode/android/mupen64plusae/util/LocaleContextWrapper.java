@@ -12,14 +12,20 @@ import java.util.Locale;
 
 public class LocaleContextWrapper extends ContextWrapper {
 
-    private static String mLocaleCode = null;
+    public static final String DEFAULT_LOCALE_CODE="pt_BR";
+    private static String mLocaleCode = DEFAULT_LOCALE_CODE;
+
+    public static String resolve(Context context){
+        String code=androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).getString("localeOverride",DEFAULT_LOCALE_CODE);
+        setLocaleCode(code);return getLocalCode();
+    }
 
     public LocaleContextWrapper(Context base) {
         super(base);
     }
 
     public static ContextWrapper wrap(Context context, String language) {
-        Configuration config = context.getResources().getConfiguration();
+        Configuration config = new Configuration(context.getResources().getConfiguration());
 
         String languageTag = language != null ? language.replace('_', '-') : "";
         Locale locale = Locale.forLanguageTag(languageTag);
@@ -41,7 +47,7 @@ public class LocaleContextWrapper extends ContextWrapper {
 
     public static void setLocaleCode(String localeCode)
     {
-        mLocaleCode = localeCode;
+        mLocaleCode = localeCode==null||localeCode.trim().isEmpty()?DEFAULT_LOCALE_CODE:localeCode;
     }
 
     public static String getLocalCode()

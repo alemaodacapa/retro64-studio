@@ -257,6 +257,8 @@ public class GalleryItem
             if( item != null )
             {
                 ImageView artView = view.findViewById( R.id.imageArt );
+                View coverFrame=view.findViewById(R.id.retro64CoverFrame);
+                View coverEdit=view.findViewById(R.id.retro64CoverEdit);
                 
                 TextView tv1 = view.findViewById( R.id.text1 );
                 tv1.setText( item.toString() );
@@ -279,7 +281,8 @@ public class GalleryItem
                         tv1.setPadding( 25, 10, 0, 0 );
                         tv1.setTextSize( TypedValue.COMPLEX_UNIT_DIP, 14.5f );
                         tv1.setLetterSpacing(0.1f);
-                        artView.setVisibility( View.GONE );
+                        coverFrame.setVisibility(View.GONE);
+                        coverEdit.setOnClickListener(null);
                     }
                     else
                     {
@@ -288,22 +291,29 @@ public class GalleryItem
                         linearLayout.setPadding( activity.galleryHalfSpacing,
                                 activity.galleryHalfSpacing, activity.galleryHalfSpacing,
                                 activity.galleryHalfSpacing );
-                        tv1.setPadding( 0, 0, 0, 0 );
+                        tv1.setPadding(0,Math.round(4*activity.getResources().getDisplayMetrics().density),0,0);
                         tv1.setMaxLines(2);tv1.setEllipsize(android.text.TextUtils.TruncateAt.END);tv1.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                        tv1.setTextSize( TypedValue.COMPLEX_UNIT_DIP, 13.0f*item.scale );
-                        artView.setVisibility( View.VISIBLE );
+                        tv1.setTextSize(TypedValue.COMPLEX_UNIT_SP,Math.min(15f,13.5f*item.scale));
+                        coverFrame.setVisibility(View.VISIBLE);
+                        artView.setVisibility(View.VISIBLE);
+                        coverEdit.setVisibility(View.VISIBLE);
+                        coverEdit.setContentDescription("Trocar capa de "+item.displayName);
+                        if(android.os.Build.VERSION.SDK_INT>=26)coverEdit.setTooltipText("Trocar capa");
+                        coverEdit.setOnClickListener(v->activity.chooseArtFor(item,false));
 
                         artView.setImageResource( R.drawable.default_coverart );
                         android.graphics.drawable.GradientDrawable frame=new android.graphics.drawable.GradientDrawable();
                         frame.setCornerRadius(10*activity.getResources().getDisplayMetrics().density);
-                        frame.setColor(0xff0b251b);frame.setStroke(1,0xff26a66e);
-                        artView.setBackground(frame);artView.setClipToOutline(true);artView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        frame.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.TL_BR);
+                        frame.setColors(new int[]{0xff0c3828,0xff03150f});frame.setStroke(Math.max(1,Math.round(activity.getResources().getDisplayMetrics().density)),0xff319466);
+                        coverFrame.setBackground(frame);coverFrame.setClipToOutline(true);artView.setScaleType(ImageView.ScaleType.FIT_CENTER);
 
                         //Load the real cover art in a background task
                         mLoadBitMapTask.loadInBackGround(holder.hashCode(), activity.retro64ArtPath(item,false), artView);
 
-                        artView.getLayoutParams().width = activity.galleryWidth;
-                        artView.getLayoutParams().height = (int) ( activity.galleryWidth / activity.galleryAspectRatio );
+                        coverFrame.getLayoutParams().width = activity.galleryWidth;
+                        coverFrame.getLayoutParams().height = (int) ( activity.galleryWidth / activity.galleryAspectRatio );
+                        coverFrame.requestLayout();
 
                         LinearLayout layout = view.findViewById( R.id.info );
                         layout.getLayoutParams().width = activity.galleryWidth;
@@ -313,7 +323,7 @@ public class GalleryItem
                             linearLayout.setOrientation(LinearLayout.HORIZONTAL);
                             linearLayout.setGravity(Gravity.CENTER_VERTICAL);
                             int mini=Math.round(56*activity.getResources().getDisplayMetrics().density);
-                            artView.getLayoutParams().width=mini;artView.getLayoutParams().height=(int)(mini/activity.galleryAspectRatio);
+                            coverFrame.getLayoutParams().width=Math.round(70*activity.getResources().getDisplayMetrics().density);coverFrame.getLayoutParams().height=Math.round(62*activity.getResources().getDisplayMetrics().density);
                             info.width=0;info.height=LinearLayout.LayoutParams.WRAP_CONTENT;info.weight=1;
                             tv1.setPadding(mini/4,0,mini/6,0);tv1.setTextSize(TypedValue.COMPLEX_UNIT_SP,15);
                             tv1.setGravity(Gravity.CENTER_VERTICAL);
