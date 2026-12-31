@@ -49,6 +49,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import paulscode.android.mupen64plusae.retro.StudioUi;
 import paulscode.android.mupen64plusae.retro.CommunityLink;
+import paulscode.android.mupen64plusae.retro.TesterGroupLink;
 import paulscode.android.mupen64plusae.retro.PrivacyGate;
 import paulscode.android.mupen64plusae.retro.AdaptiveTuner;
 import paulscode.android.mupen64plusae.retro.LocalGuide;
@@ -209,6 +210,7 @@ public class GalleryActivity extends AppCompatActivity implements PrivacyGate.Ho
         add.accept("Tutorial",()->StudioUi.guide(this,()->{}));
         add.accept("Ajuda offline",this::helpOffline);
         if (CommunityLink.available(this)) add.accept("Comunidade HubPlayer no Discord",()->CommunityLink.confirm(this));
+        if (TesterGroupLink.available(this)) add.accept("Grupo de testadores no WhatsApp",()->TesterGroupLink.confirm(this));
         android.widget.Button toggle=(android.widget.Button)anchor;
         menuIcon(toggle,true);
         android.app.AlertDialog menu=StudioUi.dialog(this).setTitle("Retro64 Studio")
