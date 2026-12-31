@@ -1,0 +1,53 @@
+name: Publish verified v410 Ads Preview APK
+on:
+  push:
+    branches: [publish-v410-ads-preview-20261231]
+    paths: ['.github/workflows/publish-v410-ads-preview.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: release-v410-ads-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'alemaodacapa/retro64-studio' && github.ref_name == 'publish-v410-ads-preview-20261231'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download exact successful ARM64 artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/alemaodacapa/retro64-studio/actions/runs/52962996311 --jq '.conclusion' | grep -Fx success
+          gh api repos/alemaodacapa/retro64-studio/actions/runs/52962996311 --jq '.head_sha' | grep -Fx f5e2b4fb71e5434b574643146a3923c7faf0e65a
+          gh run download 52962996311 --repo alemaodacapa/retro64-studio --name Retro64-Studio-v410-ARM64-Ads-Preview --dir dist
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          printf '%s\n' 'cf909e8e93ee56a167f657eb19e9d74d6158a2485786580459fbb4ea44ac543e  Retro64-Studio-v410-ARM64-Ads-Preview.apk' | sha256sum -c -
+          test "$(stat -c %s Retro64-Studio-v410-ARM64-Ads-Preview.apk)" = 53922059
+          grep -F "name='br.com.hubplayer.retro64studio.ads410preview'" APK-INFO.txt
+          grep -F "native-code: 'arm64-v8a'" APK-INFO.txt
+          grep -F 'ca-app-pub-3940256099942544~3347511713' MANIFEST.txt
+      - name: Publish non-production prerelease with original signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v410-ads-preview --repo alemaodacapa/retro64-studio >/dev/null 2>&1; then
+            echo 'Release already exists; refusing overwrite'; exit 1
+          fi
+          cat > notes.md <<'EOF'
+          Prévia experimental Android ARM64 do Retro64 Studio v410, com ícone sem margem branca e SDK oficial AdMob para anúncios de teste. O teste automatizado em Android confirmou a exibição real do anúncio demonstrativo.
+
+          - APK assinado para testes, pacote separado `br.com.hubplayer.retro64studio.ads410preview`.
+          - Anúncios demonstrativos sem receita; sem compras reais. Para testar, confirme a faixa adulta, aceite anúncios e abra "Testar anúncio de tela cheia" no menu.
+          - Nenhuma ROM comercial incluída. Emulador independente, sem vínculo oficial com a Nintendo.
+          - Código-fonte correspondente e licenças disponíveis na árvore do commit marcado por esta release (incluindo componentes GPL e seus avisos).
+          - Não é a versão de produção da Google Play. Mantenha o Play Protect ativo; a validação em aparelhos físicos continua necessária.
+          - SHA-256 do APK consta no arquivo SHA256SUMS.txt. A versão é a mesma compilação verificada em 31/12/2026.
+          EOF
+          gh release create v410-ads-preview --repo alemaodacapa/retro64-studio --target f5e2b4fb71e5434b574643146a3923c7faf0e65a --title 'Retro64 Studio v410 — Ads Preview (ARM64)' --notes-file notes.md --prerelease --latest=false dist/Retro64-Studio-v410-ARM64-Ads-Preview.apk dist/SHA256SUMS.txt
+          gh release view v410-ads-preview --repo alemaodacapa/retro64-studio --json url,isPrerelease,assets
