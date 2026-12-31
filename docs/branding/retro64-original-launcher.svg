@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+  <radialGradient id="bg" cx="42%" cy="33%" r="80%"><stop stop-color="#183656"/><stop offset=".48" stop-color="#081a32"/><stop offset="1" stop-color="#020815"/></radialGradient>
+  <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#baffed"/><stop offset=".3" stop-color="#3df9d1"/><stop offset=".68" stop-color="#06b6b9"/><stop offset="1" stop-color="#1671ce"/></linearGradient>
+  <linearGradient id="side" x2=".8" y2="1"><stop stop-color="#116c87"/><stop offset="1" stop-color="#073050"/></linearGradient>
+  <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#e1edf7"/><stop offset=".75" stop-color="#a2b7d0"/><stop offset="1" stop-color="#e9f7ff"/></linearGradient>
+  <linearGradient id="gold" x2=".9" y2="1"><stop stop-color="#ffe7b0"/><stop offset=".5" stop-color="#ffba5b"/><stop offset="1" stop-color="#e4781f"/></linearGradient>
+  <linearGradient id="ctrl" x2="0" y2="1"><stop stop-color="#34556d"/><stop offset=".54" stop-color="#132b43"/><stop offset="1" stop-color="#071226"/></linearGradient>
+  <linearGradient id="ring" x2="1" y2=".75"><stop stop-color="#0e6e9f" stop-opacity=".25"/><stop offset=".35" stop-color="#53eedb"/><stop offset=".7" stop-color="#b8faff"/><stop offset="1" stop-color="#227ab4" stop-opacity=".15"/></linearGradient>
+  <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H72V72" fill="none" stroke="#578bb8" stroke-opacity=".075" stroke-width="1.6"/></pattern>
+  <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="15"/></filter>
+</defs>
+<path fill="url(#bg)" d="M0 0h1024v1024H0z"/><path fill="url(#grid)" d="M0 0h1024v1024H0z"/>
+<rect x="28" y="28" width="968" height="968" rx="111" fill="none" stroke="#294668" stroke-width="3"/>
+<g transform="translate(512 421) rotate(-24)">
+<ellipse rx="340" ry="207" fill="none" stroke="#20e9d9" stroke-width="12" stroke-opacity=".24" filter="url(#glow)"/>
+<ellipse rx="340" ry="207" fill="none" stroke="url(#ring)" stroke-width="5"/>
+<path d="M-329 53 A340 207 0 0 0 201 168" fill="none" stroke="#67e9ff" stroke-width="8" stroke-linecap="round"/>
+</g>
+<!-- Independent geometric R, built from open angular segments -->
+<path d="M250 599L312 233 540 233 656 319 632 440 549 501 679 640 544 640 444 531 394 531 379 640H270z" fill="#010511" opacity=".77" filter="url(#shadow)"/>
+<path d="M255 591L317 244 532 244 651 341 627 453 548 510 655 628 543 628 436 518 383 518 362 628 255 628z" fill="url(#side)" stroke="#183e61" stroke-width="3"/>
+<path d="M238 562L302 215 524 215 625 302 602 416 519 469 641 590 533 590 426 483 368 483 348 590 238 590z M420 316L407 388H501L535 365 544 337 519 316Z" fill="url(#teal)" fill-rule="evenodd" stroke="#81fae4" stroke-width="4" stroke-linejoin="round"/>
+<path d="M302 215L524 215 625 302 602 416 519 469 426 483 368 483" fill="none" stroke="#e7fffc" stroke-opacity=".45" stroke-width="4" stroke-linecap="round"/>
+<path d="M238 562L348 590 362 628 255 628z" fill="#136187"/>
+<path d="M533 590L641 590 655 628 543 628z" fill="#135381"/>
+<path d="M431 317H519L544 337 535 365 501 388H407L419 319z" fill="#071a32" stroke="#176179" stroke-width="4"/>
+<!-- Golden comet pixel accents, deliberately distinct brand geometry -->
+<path d="M680 243l42-23 22 42-42 23z M733 184l24-13 13 24-24 13z" fill="url(#gold)"/>
+<path d="M753 274l19-10 10 19-19 10z" fill="#58e7dd"/>
+<!-- Original modern controller: symmetrical compact two-stick silhouette -->
+<g transform="translate(570 464) rotate(9 128 86)">
+<path d="M38 24 Q14 32 6 74L-8 149Q-15 183 8 189Q27 194 47 167L76 130H180L209 167Q229 194 248 189Q271 183 264 149L250 74Q242 32 218 24Q185 11 166 26H90Q71 11 38 24z" fill="#000919" opacity=".9" transform="translate(0 11)" filter="url(#shadow)"/>
+<path d="M38 24 Q14 32 6 74L-8 149Q-15 183 8 189Q27 194 47 167L76 130H180L209 167Q229 194 248 189Q271 183 264 149L250 74Q242 32 218 24Q185 11 166 26H90Q71 11 38 24z" fill="url(#ctrl)" stroke="#587999" stroke-width="4"/>
+<path d="M38 30Q65 18 90 35H166Q191 18 218 30" stroke="#8ca5bc" fill="none" stroke-width="3" stroke-linecap="round"/>
+<path d="M65 52v43M43 74h43" stroke="#081627" stroke-width="20" stroke-linecap="round"/><path d="M65 52v43M43 74h43" stroke="#98b5cb" stroke-width="13" stroke-linecap="round"/>
+<g fill="#23d8c2" stroke="#115a68" stroke-width="2"><circle cx="204" cy="54" r="10"/><circle cx="224" cy="74" r="10"/><circle cx="204" cy="94" r="10"/></g><circle cx="184" cy="74" r="10" fill="#ffba5b" stroke="#996522" stroke-width="2"/>
+<g stroke="#7898b2" stroke-width="3" fill="#102a40"><circle cx="103" cy="106" r="22"/><circle cx="154" cy="106" r="22"/></g>
+<g fill="#47758b"><circle cx="103" cy="106" r="12"/><circle cx="154" cy="106" r="12"/></g><rect x="117" y="51" width="24" height="5" rx="2.5" fill="#45f2db"/>
+</g>
+<!-- Distinct, high legibility wordmark -->
+<text x="512" y="785" text-anchor="middle" font-family="Montserrat,DejaVu Sans,sans-serif" font-size="126" font-weight="700" font-style="italic" letter-spacing="-8" fill="#020815" transform="translate(0 9)">RETRO64</text>
+<text x="512" y="785" text-anchor="middle" font-family="Montserrat,DejaVu Sans,sans-serif" font-size="126" font-weight="700" font-style="italic" letter-spacing="-8" fill="url(#silver)" stroke="#d4eeff" stroke-width="1.2">RETRO64</text>
+<path d="M173 847H305M719 847H851" stroke="#42e4dd" stroke-width="3"/><path d="M200 854H305M719 854H824" stroke="#2f6cab" stroke-width="2"/>
+<text x="512" y="863" text-anchor="middle" font-family="Montserrat,DejaVu Sans,sans-serif" font-size="57" font-weight="700" letter-spacing="15" fill="url(#teal)">STUDIO</text>
+<path d="M430 893H594" stroke="#668aa6" stroke-opacity=".6" stroke-width="2"/>
+</svg>
