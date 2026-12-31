@@ -161,7 +161,7 @@ if len(sys.argv)>1 and sys.argv[1]=="fold":
 else:
     onboard()
     attempt("telefone",lambda:(display((1080,1920),420),capture_set("01-telefone",(1080,1920))))
-    attempt("tablet7",lambda:(display((1080,1920),320),capture_set("02-tablet-7in",(1080,1920))))
+    attempt("tablet7",lambda:(display((1080,1920),288),capture_set("02-tablet-7in",(1080,1920))))
     attempt("tablet10",lambda:(display((1440,2560),288),capture_set("03-tablet-10in",(1440,2560))))
     attempt("video",video)
     count=sum(len(list((base/d).glob("*.png"))) for d in ["01-telefone","02-tablet-7in","03-tablet-10in"])
