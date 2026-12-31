@@ -93,7 +93,7 @@ jobs:
           grep -F 'setPositiveButton("Abrir Discord", (dialog, which) -> open(activity))' "$link"
           grep -F '!PrivacyGate.protectedMode(activity)' "$link"
           grep -F 'https://hubplayer.com.br/?p=retro64-homebrew' app/src/main/java/paulscode/android/mupen64plusae/GalleryActivity.java
-          git diff --exit-code 51aa6e01bd0f4d30a552e6026963c2cd4bc8c801 -- app/build.gradle app/src/main/AndroidManifest.xml app/src/play/AndroidManifest.xml app/src/playOffline/AndroidManifest.xml
+          git diff --exit-code 51aa6e01bd0f4d30a552e6026963c2cd4bc8c801 HEAD -- app/build.gradle app/src/main/AndroidManifest.xml app/src/play/AndroidManifest.xml app/src/playOffline/AndroidManifest.xml
       - name: Compile disposable offline link-receiving QA probe
         run: |
           set -euo pipefail
