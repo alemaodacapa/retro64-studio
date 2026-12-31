@@ -26,3 +26,6 @@ jobs:
       - name: Compile Play preview without production ads or payment credentials
         run: |
           bash gradlew :app:compileDebugJavaWithJavac -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64ClosedOffline=true -Pretro64PreviewSuffix=.studio410preview --stacktrace
+      - name: Check paid edition source with isolated test IDs
+        run: |
+          bash gradlew :app:compileDebugJavaWithJavac -Pretro64PlayDistribution=true -Pretro64PlayPreflight=true -Pretro64MonetizationQa=true -Pretro64TestAds=true -Pretro64PreviewSuffix=.studio410qa --stacktrace
