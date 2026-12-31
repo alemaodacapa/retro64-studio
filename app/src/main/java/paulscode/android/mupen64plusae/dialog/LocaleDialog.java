@@ -21,7 +21,7 @@ import paulscode.android.mupen64plusae.ActivityHelper;
 public class LocaleDialog extends DialogFragment
 {
     public static final String KEY_LOCALE_OVERRIDE = "localeOverride";
-    public static final String DEFAULT_LOCALE_OVERRIDE = "";
+    public static final String DEFAULT_LOCALE_OVERRIDE = paulscode.android.mupen64plusae.util.LocaleContextWrapper.DEFAULT_LOCALE_CODE;
     private static final String STATE_TITLE = "STATE_TITLE";
 
     private SharedPreferences mPreferences;
@@ -53,7 +53,7 @@ public class LocaleDialog extends DialogFragment
 
     private void createLocales(){
         mPreferences = PreferenceManager.getDefaultSharedPreferences( requireContext() );
-        mLocaleCode = mPreferences.getString( KEY_LOCALE_OVERRIDE, DEFAULT_LOCALE_OVERRIDE );
+        mLocaleCode = paulscode.android.mupen64plusae.util.LocaleContextWrapper.resolve(requireContext());
         final Locale[] availableLocales = Locale.getAvailableLocales();
         String[] values = requireContext().getResources().getStringArray( R.array.localeOverride_values );
         String[] entries = new String[values.length];
@@ -75,7 +75,7 @@ public class LocaleDialog extends DialogFragment
             }
         }
         entries[0] = requireContext().getString( R.string.localeOverride_entrySystemDefault );
-        values[0] = Resources.getSystem().getConfiguration().getLocales().get(0).getLanguage();
+        values[0] = Resources.getSystem().getConfiguration().getLocales().get(0).toLanguageTag().replace('-','_');
 
         mLocaleNames = entries;
         mLocaleCodes = values;
@@ -99,6 +99,7 @@ public class LocaleDialog extends DialogFragment
             if( which >= 0 && which != currentIndex )
             {
                 mPreferences.edit().putString( KEY_LOCALE_OVERRIDE, mLocaleCodes[which] ).apply();
+                paulscode.android.mupen64plusae.util.LocaleContextWrapper.setLocaleCode(mLocaleCodes[which]);
                 try{
                     requireActivity().finishAffinity();
                 } catch(Exception e ){ e.printStackTrace(); }

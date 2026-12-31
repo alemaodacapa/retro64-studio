@@ -104,7 +104,7 @@ public class SplashActivity extends AppCompatActivity implements ExtractAssetsLi
 
     @Override
     protected void attachBaseContext(Context newBase) {
-        if(TextUtils.isEmpty(LocaleContextWrapper.getLocalCode()))
+        if(TextUtils.isEmpty(LocaleContextWrapper.resolve(newBase)))
         {
             super.attachBaseContext(newBase);
         }

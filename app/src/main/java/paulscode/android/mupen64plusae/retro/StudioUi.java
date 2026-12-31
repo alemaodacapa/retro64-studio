@@ -79,14 +79,16 @@ public final class StudioUi {
         }
     }
     public static void guide(Activity a,Runnable done){
-        String[] titles={"Sua primeira partida","Personalize a coleção","Jogue e grave"};
+        String[] titles={"Sua primeira partida","Personalize a coleção","Troque pelas configurações","Jogue e grave","Teste novos jogos"};
         String[] copy={"Toque em Importar ROM e selecione um arquivo que você tenha direito de usar. Abra Jogos para ver a coleção. Nenhum jogo comercial acompanha o app.",
-            "Toque numa capa para selecionar o jogo. No menu de três linhas, escolha Capa ou Banner. O app copia só a imagem escolhida para o aparelho.",
-            "Use Continuar para retomar a partida. Na vertical, use Vídeo ou Foto durante o jogo e abra Studio para editar. Em Desempenho, escolha um perfil ou mantenha a otimização automática."};
+            "Se uma ROM não tiver capa, o jacaré será exibido. Toque no pequeno botão + com borda verde, no canto da capa do jogo, e escolha uma imagem da galeria do celular. A capa será guardada apenas neste dispositivo, sem modificar a ROM.",
+            "Toque na capa do jogo para abrir as opções. Selecione Configurações e depois Trocar capa. Você também pode usar Menu (três linhas) > Trocar capa da galeria ou Banner da galeria. Para voltar à capa disponível ou ao jacaré, abra as configurações do jogo e use Limpar capa.",
+            "Use Continuar para retomar a partida. Na vertical, use Vídeo ou Foto durante o jogo e abra Studio para editar. Em Desempenho, escolha um perfil ou mantenha a otimização automática.",
+            "O link Teste Jogos por aqui abre o HubTesters no navegador quando a publicidade estiver disponível. Conheça campanhas de testes de apps e jogos; não é um download de ROMs. Use apenas jogos autorizados."};
         class Step {
             void show(int i){
                 AlertDialog.Builder b=dialog(a).setTitle(titles[i]).setMessage(copy[i])
-                    .setPositiveButton(i==2?"Começar":"Próximo",(d,w)->{if(i==2)done.run();else show(i+1);})
+                    .setPositiveButton(i==titles.length-1?"Começar":"Próximo",(d,w)->{if(i==titles.length-1)done.run();else show(i+1);})
                     .setNegativeButton("Pular",(d,w)->done.run()).setCancelable(false);
                 if(i>0)b.setNeutralButton("Voltar",(d,w)->show(i-1));
                 b.show();

@@ -44,7 +44,7 @@ public class LoadBitmapTask
 
     class LoadBitmapRunnable implements Runnable {
 
-        private boolean mCancel = false;
+        private volatile boolean mCancel = false;
         private final String mBitmapPath;
         private final WeakReference<ImageView> mArtView;
 
@@ -70,7 +70,16 @@ public class LoadBitmapTask
                 // Limit file size to 20 MB
                 final long maxImageSizeBytes = 1024*1024*20;
                 if (FileUtil.isFileImage(imageFile) && imageSizeBytes < maxImageSizeBytes) {
-                    artBitmap = new BitmapDrawable( tempActivity.getResources(), mBitmapPath );
+                    android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+                    options.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeFile(mBitmapPath,options);
+                    if(options.outWidth>0&&options.outHeight>0){
+                        options.inSampleSize=1;
+                        while(options.outWidth/options.inSampleSize>720||options.outHeight/options.inSampleSize>720)options.inSampleSize*=2;
+                        options.inJustDecodeBounds=false;
+                        android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(mBitmapPath,options);
+                        if(bitmap!=null)artBitmap=new BitmapDrawable(tempActivity.getResources(),bitmap);
+                    }
                 }
 
                 cancelled = Thread.currentThread().isInterrupted() || mCancel;
@@ -82,9 +91,10 @@ public class LoadBitmapTask
                         if (!mCancel) {
                             ImageView tempArtView = mArtView.get();
 
-                            if( tempArtView != null ) {
+                            if( tempArtView != null && finalArtBitmap != null ) {
                                 tempArtView.setImageDrawable(finalArtBitmap);
-                                tempArtView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                                float ratio=finalArtBitmap.getIntrinsicWidth()/(float)Math.max(1,finalArtBitmap.getIntrinsicHeight());
+                                tempArtView.setScaleType(ratio>=1.15f&&ratio<=2.0f?ImageView.ScaleType.CENTER_CROP:ImageView.ScaleType.FIT_CENTER);
                             }
                         }
                     });

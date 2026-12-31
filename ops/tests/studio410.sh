@@ -12,3 +12,5 @@ python3 ops/tests/check_testers_whatsapp.py
 python3 ops/tests/check_fullscreen410_preview.py
 java -m jdk.compiler/com.sun.tools.javac.Main -d "$tmp" "$src/FullscreenAdPolicy.java" ops/tests/java/FullscreenAdPolicyTest.java
 java -cp "$tmp" paulscode.android.mupen64plusae.retro.FullscreenAdPolicyTest
+
+python3 ops/tests/check_design410.py
