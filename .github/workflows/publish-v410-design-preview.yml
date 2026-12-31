@@ -1,0 +1,53 @@
+name: Publish verified v410 Design Preview APK
+on:
+  push:
+    branches: [publish-v410-design-preview-20261231]
+    paths: ['.github/workflows/publish-v410-design-preview.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: release-v410-design-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'alemaodacapa/retro64-studio' && github.ref_name == 'publish-v410-design-preview-20261231'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download verified ARM64 artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/alemaodacapa/retro64-studio/actions/runs/52969512710 --jq '.conclusion' | grep -Fx success
+          gh api repos/alemaodacapa/retro64-studio/actions/runs/52969512710 --jq '.head_sha' | grep -Fx 9d0aff56e6cc49c2c7795076f61f7f93de7352eb
+          gh run download 52969512710 --repo alemaodacapa/retro64-studio --name Retro64-Studio-v410-ARM64-Design-Preview --dir dist
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          printf '%s\n' 'a23d6f65b3179c16b03b224c444c59cf0017d9c694fe41e23e0fbb907c46249f  Retro64-Studio-v410-ARM64-Design-Preview.apk' | sha256sum -c -
+          test "$(stat -c %s Retro64-Studio-v410-ARM64-Design-Preview.apk)" = 54333075
+          grep -F "name='br.com.hubplayer.retro64studio.design410preview'" APK-INFO.txt
+          grep -F "native-code: 'arm64-v8a'" APK-INFO.txt
+          grep -F 'ca-app-pub-3940256099942544~3347511713' MANIFEST.txt
+      - name: Publish verified experimental APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v410-design-preview --repo alemaodacapa/retro64-studio >/dev/null 2>&1; then echo 'Release exists; refusing overwrite'; exit 1; fi
+          cat > notes.md <<'EOF'
+          Prévia de design do Retro64 Studio v410, Android ARM64, com seleção de capas, jacaré padrão, português brasileiro e HubTesters.
+          
+          - Coleção adaptativa e Mini Studio refinados.
+          - Botão + com borda verde para selecionar imagem local; opção equivalente nas configurações do jogo.
+          - Idioma inicial português do Brasil, 181 recursos adicionais localizados.
+          - Tutorial revisado. Publicidade identificada "Teste Jogos por aqui" abre o HubTesters no navegador, mediante consentimento e elegibilidade.
+          - Anúncios de demonstração do Google; nenhuma compra real ou receita. Nem o site nem a publicação Play foram alterados.
+          - Pacote de teste independente da instalação anterior. Nenhuma ROM comercial incluída. A validação em aparelhos físicos ainda é necessária.
+          - Código-fonte correspondente e licenças na árvore do commit marcado por esta pré-release. Emulador independente, não afiliado à Nintendo.
+          - APK ARM64 verificado; SHA-256 em SHA256SUMS.txt.
+          EOF
+          gh release create v410-design-preview --repo alemaodacapa/retro64-studio --target 9d0aff56e6cc49c2c7795076f61f7f93de7352eb --title 'Retro64 Studio v410 — Design Preview (ARM64)' --notes-file notes.md --prerelease --latest=false dist/Retro64-Studio-v410-ARM64-Design-Preview.apk dist/SHA256SUMS.txt
+          gh release view v410-design-preview --repo alemaodacapa/retro64-studio --json url,isPrerelease,assets
