@@ -290,6 +290,24 @@ if os.environ.get("RETRO64_PERMISSION_QA")=="1":
             if "ERROR" in result.upper():
                 raise RuntimeError("UIAutomator dump failed: "+result.strip())
             root=ET.fromstring(adb("exec-out","cat","/sdcard/designqa.xml"))
+            # Android 16 first immersive launch opens a SystemUI help overlay.
+            # This is an informational "Viewing full screen" tip, not a
+            # permission or recording consent. Acknowledge only that exact UI.
+            hint=match(root,rid="immersive_cling_title",own=False)
+            ok=match(root,rid="ok",own=False)
+            if (hint and ok and
+                hint[0].get("package")=="com.android.systemui" and
+                ok[0].get("package")=="com.android.systemui" and
+                hint[0].get("text")=="Viewing full screen" and
+                ok[0].get("text")=="Got it" and
+                not report.get("system_immersive_tip_acknowledged")):
+                (out/"08-system-immersive-tip.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
+                (out/"08-system-immersive-tip.png").write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
+                tap(ok,1.0)
+                report["system_immersive_tip_acknowledged"]=True
+                save(report)
+                print("Acknowledged Android SystemUI informational fullscreen tip",flush=True)
+                return False
             video=match(root,rid="retro64GameVideo")
             if video:return video
             print("GameActivity resumed but video control not in current UI tree",flush=True)
