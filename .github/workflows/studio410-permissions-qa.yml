@@ -1,13 +1,13 @@
 name: Retro64 permission and capture release gate (private QA)
 on:
   push:
-    branches: [qa-v410-permissions-20261231]
+    branches: [qa-v410-permissions-navigation-retest-20270101]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   assemble-preview:
-    if: github.ref_name == 'qa-v410-permissions-20261231'
+    if: github.ref_name == 'qa-v410-permissions-navigation-retest-20270101'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -118,7 +118,7 @@ jobs:
 
   runtime:
     needs: assemble-preview
-    if: github.ref_name == 'qa-v410-permissions-20261231'
+    if: github.ref_name == 'qa-v410-permissions-navigation-retest-20270101'
     strategy:
       fail-fast: false
       matrix:
