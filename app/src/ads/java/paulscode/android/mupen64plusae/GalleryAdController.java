@@ -159,7 +159,7 @@ final class GalleryAdController {
             clearBanner();clearHouse();return;
         }
         // House promotions never share, replace, or load into the SDK-owned Google row.
-        retro64ShowHouse();
+        if(BuildConfig.RETRO64_MONETIZATION_QA)clearHouse();else retro64ShowHouse();
         activity.retro64UpdateFooterSpacing();
         if(!retro64AdsAllowed()||info==null||retro64UmpInfo!=info||!retro64UmpSettled||!info.canRequestAds()){
             clearBanner();return;
