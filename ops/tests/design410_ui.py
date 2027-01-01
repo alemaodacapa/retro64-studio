@@ -40,6 +40,30 @@ def scroll_find(pattern=None,rid=None,own=True,max_swipes=8):
         if not rects:break
         b=max(rects,key=lambda x:(x[2]-x[0])*(x[3]-x[1]));x=(b[0]+b[2])//2;dy=b[3]-b[1]
         sh("input","swipe",str(x),str(b[1]+int(.8*dy)),str(x),str(b[1]+int(.2*dy)),"350");time.sleep(.5)
+def gallery_drawer_open(root):
+    return bool(match(root,rid="drawerNavigation") or match(root,rid="gameSidebar"))
+def close_gallery_drawer():
+    # UIAutomator exposes enabled controls even when a drawer overlays them.
+    # Never tap a footer while a drawer is present.
+    for _ in range(3):
+        root=ui()
+        if not gallery_drawer_open(root):
+            assert "GalleryActivity" in top(),top()
+            return
+        sh("input","keyevent","BACK");time.sleep(1.0)
+    assert not gallery_drawer_open(ui()),"Gallery drawer failed to close"
+    assert "GalleryActivity" in top(),top()
+def open_settings_drawer():
+    tap(find(rid="retro64ThemeToggle"),1.0)
+    for _ in range(5):
+        root=ui()
+        if match(root,rid="drawerNavigation"):return
+        # Dialog text1 row; on a slow device the initial click may be missed.
+        if match(root,pattern=r"^Mini Studio$"):
+            option=match(root,pattern=r"^Configurações$")
+            if option:tap(option,1.1);continue
+        time.sleep(.8)
+    assert match(ui(),rid="drawerNavigation"),"Settings drawer did not open from the menu"
 def save(report): (out/"DESIGN-UI-QA.json").write_text(json.dumps(report,indent=2,ensure_ascii=False))
 def permission_state():
     dump=sh("dumpsys","package",pkg)
@@ -117,15 +141,17 @@ if promo is None:
 assert promo and "Teste Jogos por aqui" in promo[0].get("text","")
 report["hubtesters_cta_visible"]=True;save(report);snap("01-home-with-hubtesters")
 # English system -> Portuguese native configuration menu.
-tap(find(rid="retro64ThemeToggle"));tap(scroll_find(pattern=r"^Configurações$"))
+open_settings_drawer()
 snap("02-drawer-open")
-if not find(pattern=r"^Biblioteca$",attempts=1):
-    tap(find(pattern=r"^Configurações$",attempts=4))
+for _ in range(4):
+    if find(pattern=r"^Biblioteca$",attempts=1):break
+    assert match(ui(),rid="drawerNavigation"),"Settings drawer disappeared"
+    tap(find(pattern=r"^Configurações$",attempts=4),1.0)
 snap("02-drawer-expanded")
 assert find(pattern=r"^Biblioteca$",attempts=4), "Portuguese Library settings not found"
 assert find(pattern=r"^Áudio$",attempts=2) or scroll_find(pattern=r"^Áudio$",max_swipes=3)
 report["settings_menu_ptbr"]=True;save(report);snap("02-portuguese-settings")
-sh("input","keyevent","BACK");time.sleep(.5)
+close_gallery_drawer()
 # Import the public-domain ROM via actual file picker (no gameplay).
 tap(find(rid="retro64Add"));tap(find(rid="buttonFilePicker"))
 rom=find(pattern=r"SaveTest\.z64",own=False,attempts=4)
@@ -202,9 +228,8 @@ assert swap, "Portuguese per-ROM cover option missing"
 report["settings_cover_route_visible"]=True;save(report);snap("06-cover-option-in-settings")
 sh("input","keyevent","BACK");time.sleep(.8)
 assert "GalleryActivity" in top(),top()
-# A game drawer can remain open after returning from preferences.
-if find(pattern=r"^Escolher capa local$",attempts=1):
-    sh("input","keyevent","BACK");time.sleep(.6)
+# A game drawer or a restored expanded settings drawer can cover the Studio tab.
+close_gallery_drawer()
 tab=find(rid="retro64MiniStudio",attempts=5)
 if tab is None:
     tap(find(rid="retro64ThemeToggle"));tab=scroll_find(pattern=r"^Mini Studio$")
@@ -246,8 +271,7 @@ if os.environ.get("RETRO64_PERMISSION_QA")=="1":
     tap(renderer)
     tap(scroll_find(pattern=r"^GlideN64-Fast(?:\s|$)"))
     sh("input","keyevent","BACK");time.sleep(.8)
-    if find(pattern=r"^Escolher capa local$",attempts=1):
-        sh("input","keyevent","BACK");time.sleep(.6)
+    close_gallery_drawer()
     tap(find(rid="retro64Continue"))
     await_condition(lambda: "GameActivity" in top() and find(rid="retro64GameVideo",attempts=1),45,"Real gameplay UI not reached")
     time.sleep(8)
