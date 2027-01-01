@@ -272,8 +272,39 @@ if os.environ.get("RETRO64_PERMISSION_QA")=="1":
     tap(scroll_find(pattern=r"^GlideN64-Fast(?:\s|$)"))
     sh("input","keyevent","BACK");time.sleep(.8)
     close_gallery_drawer()
+    # Retain startup evidence if a noisy virtual audio driver floods logcat.
+    try:adb("logcat","-G","16M")
+    except subprocess.SubprocessError as error:print("Log buffer resize unavailable:",error,flush=True)
     tap(find(rid="retro64Continue"))
-    await_condition(lambda: "GameActivity" in top() and find(rid="retro64GameVideo",attempts=1),45,"Real gameplay UI not reached")
+    # Capture the actual state even if UIAutomator cannot obtain an idle tree
+    # while the game is rendering. This is evidence, not a substitute for the
+    # required game controls or the recording checks below.
+    def gameplay_ready():
+        resumed=top()
+        if "GameActivity" not in resumed:
+            print("Waiting for gameplay:",resumed,flush=True)
+            return False
+        try:
+            sh("rm","-f","/sdcard/designqa.xml")
+            result=sh("uiautomator","dump","/sdcard/designqa.xml")
+            if "ERROR" in result.upper():
+                raise RuntimeError("UIAutomator dump failed: "+result.strip())
+            root=ET.fromstring(adb("exec-out","cat","/sdcard/designqa.xml"))
+            video=match(root,rid="retro64GameVideo")
+            if video:return video
+            print("GameActivity resumed but video control not in current UI tree",flush=True)
+            (out/"08-gameplay-last-tree.xml").write_bytes(ET.tostring(root,encoding="utf-8"))
+        except Exception as error:
+            print("GameActivity resumed; accessibility dump error:",repr(error),flush=True)
+        return False
+    try:
+        await_condition(gameplay_ready,90,"Real gameplay UI not reached")
+    except RuntimeError:
+        (out/"08-gameplay-failure.png").write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
+        (out/"08-gameplay-activities.txt").write_text(sh("dumpsys","activity","activities"))
+        (out/"08-gameplay-window.txt").write_text(sh("dumpsys","window","windows"))
+        (out/"08-gameplay-app-log.txt").write_text(sh("logcat","-d","GameActivity:D","CoreService:D","ActivityTaskManager:I","AndroidRuntime:E","*:S"))
+        raise
     time.sleep(8)
     snap("08-real-gameplay")
 
