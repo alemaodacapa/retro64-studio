@@ -1,102 +1,82 @@
 <p align="center"><img src="assets/logo.svg" width="120" alt="Retro64 Studio"></p>
 <h1 align="center">🎮 Retro64 Studio</h1>
-<p align="center"><strong>Emulador Nintendo 64 para Android • Fitowaylabs</strong><br>Reviva os clássicos. Personalize sua experiência. Explore novas possibilidades.</p>
+<p align="center"><strong>Emulador Nintendo 64 para Android • Fitowaylabs / HubPlayer</strong><br>Reviva os clássicos. Personalize sua experiência. Explore novas possibilidades.</p>
 <p align="center">
-<img src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" alt="Android">
-<img src="https://img.shields.io/badge/ARM64-v8a-blue" alt="ARM64">
-<img src="https://img.shields.io/badge/JDK-21-orange" alt="Java">
-<img src="https://img.shields.io/badge/Core-Mupen64Plus-purple" alt="Core">
-<img src="https://img.shields.io/badge/Versão-1.4%20Beta-orange" alt="Versão">
-<img src="https://img.shields.io/badge/Licença-base%20GPL-blue" alt="GPL">
+<img src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" alt="Android 9+">
+<img src="https://img.shields.io/badge/QA-3.0.411-orange" alt="Version 411 QA">
+<img src="https://img.shields.io/badge/Core-Mupen64Plus-purple" alt="Mupen64Plus">
+<img src="https://img.shields.io/badge/Play%20Store-em%20testes-blue" alt="Em testes">
 </p>
-<p align="center"><a href="https://github.com/alemaodacapa/retro64-studio/releases">Versões</a> • <a href="https://github.com/alemaodacapa/retro64-studio/actions">Compilação</a> • <a href="https://github.com/alemaodacapa/retro64-studio/issues">Suporte</a> • <a href="https://fitowaylabs.com.br">Fitowaylabs</a></p>
+<p align="center"><a href="https://hubplayer.com.br">HubPlayer</a> • <a href="https://github.com/alemaodacapa/retro64-studio/actions">Compilações</a> • <a href="https://github.com/alemaodacapa/retro64-studio/issues">Reportar problema</a> • <a href="https://github.com/alemaodacapa/retro64-studio/releases">Releases</a></p>
 
 ---
 
-<h3 align="center">Versão 1.4 Beta • Recuperação do código-fonte</h3>
+## Sobre o projeto
 
-## 🎮 Sobre o projeto
+Retro64 Studio é um emulador Android independente baseado no Mupen64Plus-AE, com biblioteca personalizável, controles virtuais e ferramentas multimídia. Não é afiliado à Nintendo, não inclui ROMs comerciais e não fornece licenças para jogos de terceiros. Utilize apenas arquivos que você tenha autorização para usar.
 
-Retro64 Studio é um aplicativo Android independente baseado no Mupen64Plus-AE, com interface personalizada, biblioteca de jogos e perfis de desempenho. Não é afiliado à Nintendo. Não inclui ROMs comerciais.
+## Estado atual (2 de janeiro de 2027)
 
-## 📦 Estado da publicação
+O desenvolvimento evoluiu além da antiga versão 1.4 Beta. A branch `main` preserva o histórico inicial; o código mais recente de homologação está em branches específicas. **A versão QA mais recente identificada no código é 3.0.411 (Studio QA), versionCode 411.** Isso não significa que o app esteja publicado em produção.
 
-Este repositório começa pela documentação. O APK 1.4 Beta existe, mas o código-fonte personalizado completo ainda precisa ser recuperado. Nenhum APK, AAB ou build automatizado foi publicado aqui até esta etapa. A distribuição deverá preservar as licenças e disponibilizar o código-fonte correspondente conforme a GPL.
-
-## 📆 Funcionalidades
-
-Recursos documentados no guia original, sujeitos a validação na versão 1.4:
-- [x] Importação de ROMs locais Z64, N64, V64 e ZIP compatível.
-- [x] Biblioteca de jogos com capas e pesquisa.
-- [x] Perfis gráficos para diferentes capacidades de hardware.
-- [x] Controles virtuais e suporte a controles físicos.
-- [x] Save states e acessórios virtuais compatíveis.
-- [x] Multiplayer local por Bluetooth (experimental).
-- [x] Captura de vídeo e áudio interno mediante autorização.
-- [x] Player de mídia e recorte de MP4.
-- [ ] Recuperação integral do código-fonte 1.4.
-- [ ] Compilação reproduzível no GitHub Actions.
-- [ ] Diagnóstico de travamentos e perfil Remastered 1.5.
-- [ ] Validação completa em aparelhos físicos.
-
-## 🎛️ Perfis gráficos
-
-| Perfil | Resolução-alvo |
+| Canal / versão | Código e estado |
 | --- | --- |
-| Leve | 320×240 |
-| Equilibrado | 640×480 |
-| Alta | 960×720 |
-| Máxima | 1440×1080 |
+| 407 — candidato fechado offline | [Branch de homologação](https://github.com/alemaodacapa/retro64-studio/tree/play-closed-checkpoint-v407-20261230); sem publicidade comercial nem cobrança. |
+| 410 — interface e anúncios de demonstração | [Branch QA](https://github.com/alemaodacapa/retro64-studio/tree/qa-studio410-testads-aab-20261231); anúncios de teste, não monetização real. |
+| 411 — Studio QA | [Código candidato](https://github.com/alemaodacapa/retro64-studio/tree/qa-v411-play-demo-arm64-20270101); candidato de teste interno, não lançamento definitivo. |
+| Produção | Pendente de homologação e dos requisitos do Google Play. |
 
-Resoluções documentadas no guia original; desempenho depende do jogo, GPU e temperatura. Não representam aumento automático dos detalhes dos modelos originais.
+A validação automatizada da versão 407 incluiu importação de homebrew, captura MP4/AAC, checkpoints, rotação e exportação SAF em Android virtual. Os testes virtuais da revisão 411 incluíram gameplay e captura de áudio/vídeo. O desempenho, a compatibilidade de cada ROM e a monetização real exigem verificação específica. Os jogos homebrew avançados do HubPlayer são projetos independentes e ainda passam por homologação.
 
-## 📱 Instalação
+## Funcionalidades em desenvolvimento e homologação
 
-Quando uma versão estiver disponível em [Releases](https://github.com/alemaodacapa/retro64-studio/releases), baixe o APK ARM64 correspondente, confira sua assinatura e instale pela origem autorizada. Mantenha o Play Protect ativo. Importe apenas ROMs que tenha autorização para utilizar. Faça backup dos saves antes de reinstalar. AAB não é diretamente instalável.
+- Biblioteca de ROMs locais, carrossel e capas personalizadas.
+- Tema claro/escuro, interface adaptativa, perfis de desempenho e controles ajustáveis.
+- Checkpoints e saves locais; integrações e multiplayer dependem de compatibilidade.
+- Captura de gameplay e áudio interno com autorização do Android; Mini Studio para mídia.
+- Consentimento de publicidade e separação entre modos de teste e produção.
+- Premium sem anúncios planejado com compra única. Anúncios e pagamentos de produção exigem aprovação e validação de ponta a ponta.
+- Acesso à comunidade e suporte conforme a edição instalada.
 
-## 🖥️ Compilação
+## Requisitos e instalação
 
-Base documentada: [Mupen64Plus-AE](https://github.com/mupen64plus-ae/mupen64plus-ae), revisão `297a984e3848570c2d407a006cbdb29bac6fbec4`.
+O [código 411](https://github.com/alemaodacapa/retro64-studio/blob/qa-v411-play-demo-arm64-20270101/build_common/version_common.gradle) define Android 9 (API 28) como mínimo, compile/target SDK 36 e NDK 30.0.16248370. Consulte a ABI do artefato que vai instalar; o candidato QA ARM64 não é um APK universal.
 
-Ambiente registrado: JDK 21, SDK Platform 37, Build Tools 36.0.0, NDK 30.0.16248370, CMake 3.22.1 e Gradle Wrapper 9.9.4. A disponibilidade e compatibilidade dessas versões devem ser verificadas na recuperação.
+| Edição | Identificador Android |
+| --- | --- |
+| Oficial HubPlayer / Play | `br.com.hubplayer.retro64studio` |
+| Preview de desenvolvimento | O sufixo varia por branch e configuração, por exemplo `.classicpreview`. |
+| Legada | `br.com.fitowaylabs.retro64studio` |
 
-Após restaurar o projeto completo, o comando documentado é:
+Instale exclusivamente APK de origem autorizada e confira SHA-256/assinatura. Um AAB é um pacote de publicação, não um instalador direto. Não desinstale a edição antiga antes de verificar saves e direitos adquiridos. Mantenha o Play Protect ativo.
+
+## Desenvolvimento
+
+A base do projeto é [Mupen64Plus-AE](https://github.com/mupen64plus-ae/mupen64plus-ae). Para inspecionar a revisão 411:
 
 ```bash
-./gradlew :app:assembleRelease
+git clone --recurse-submodules -b qa-v411-play-demo-arm64-20270101 https://github.com/alemaodacapa/retro64-studio.git
+cd retro64-studio
+./gradlew tasks
 ```
 
-O comando ainda não pode ser executado neste repositório inicial. Não há workflow de build validado.
+Use os workflows e as opções da branch escolhida; os parâmetros de distribuição Play, anúncios de teste, modo offline e assinatura não são intercambiáveis. Um build de QA não equivale a lançamento assinado. Consulte também [GitHub Actions](https://github.com/alemaodacapa/retro64-studio/actions) para artefatos e resultados disponíveis. Não inclua segredos de assinatura ou credenciais no repositório.
 
-## 📂 Estrutura inicial
+A estrutura da branch candidata inclui `app/`, `build_common/`, `docs/`, componentes nativos e `.github/workflows/`. A branch main continua como índice histórico enquanto os candidatos são homologados.
 
-```text
-retro64-studio/
-├── assets/logo.svg
-├── .gitignore
-└── README.md
-```
+## Privacidade, segurança e licenças
 
-## 🔐 Privacidade e segurança
+- A gravação usa as autorizações do sistema; o áudio interno não deve ser confundido com gravação pelo microfone.
+- O conteúdo dos jogos importados é independente da classificação indicativa do emulador.
+- A publicidade depende da configuração de distribuição e do consentimento aplicável.
+- A versão da Play Store deve respeitar as políticas de pagamentos e distribuição do Google Play; não trate uma integração de testes como cobrança real.
+- O projeto-base Mupen64Plus-AE usa GPL. Preserve os avisos, licenças e código-fonte correspondente de todos os componentes distribuídos.
+- Nunca anexe ROMs comerciais, credenciais, dados pessoais ou chaves privadas a issues e logs públicos.
 
-A captura depende das autorizações oficiais do Android. O guia original descreve captura de áudio interno sem selecionar o microfone. Bluetooth é destinado ao multiplayer local. A implementação e as permissões da versão recuperada deverão ser auditadas antes da distribuição. Não publique chaves de assinatura, credenciais, ROMs comerciais ou dados pessoais.
+## Contribuições e teste
 
-## ⚖️ Licenças
+Em [Issues](https://github.com/alemaodacapa/retro64-studio/issues), informe versão/build, aparelho, versão Android, perfil gráfico, passos de reprodução e, se possível, log sem dados pessoais. Prefira homebrew autorizado para reproduzir bugs.
 
-O projeto-base Mupen64Plus-AE utiliza GPL. As licenças dos componentes e o código-fonte correspondente devem acompanhar a distribuição conforme suas respectivas condições. A documentação não substitui os avisos de licença originais.
+**Fitowaylabs / HubPlayer — Alemaodacapa** · [Site oficial](https://hubplayer.com.br) · [Fitowaylabs](https://fitowaylabs.com.br)
 
-## 🤝 Contribuições
-
-Reporte erros em [Issues](https://github.com/alemaodacapa/retro64-studio/issues), informando aparelho, Android, plugin gráfico e passos para reproduzir. Não anexe ROMs comerciais.
-
-## 👨‍💻 Desenvolvedor
-
-**Fitowaylabs — Alemaodacapa**
-
-[![GitHub](https://img.shields.io/badge/GitHub-alemaodacapa-181717?logo=github)](https://github.com/alemaodacapa)
-[![Website](https://img.shields.io/badge/Website-Fitowaylabs-2563EB)](https://fitowaylabs.com.br)
-
----
-
-<p align="center">Desenvolvido por <a href="https://fitowaylabs.com.br">Fitowaylabs</a> • Brasil 🇧🇷</p>
 <p align="center">Retro64 Studio — Reviva os clássicos.</p>
