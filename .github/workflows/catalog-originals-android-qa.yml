@@ -1,4 +1,4 @@
-name: Retro64 Studio 411 original catalog Android QA
+name: Retro64 Studio 411 original catalog Android QA - onboarding correction (one retry)
 on:
   push:
     branches: [catalog-qa-originals-20270102]

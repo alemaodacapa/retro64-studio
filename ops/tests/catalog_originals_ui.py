@@ -66,34 +66,56 @@ def scroll_find(pattern,rid=None,own=True,swipes=5):
 def close_drawer():
     for _ in range(3):
         q=ui()
-        if pick(q,pattern=r"^(Refresh ROMs|Atualizar ROMs|Usar celular como controle Bluetooth|Profiles|Perfis|Tools|Ferramentas|Escolher capa local|Resume|Retomar)(\s|$)") is None:return
+        if not (pick(q,rid="drawerNavigation") is not None or pick(q,rid="gameSidebar") is not None or pick(q,pattern=r"^(Refresh ROMs|Atualizar ROMs|Usar celular como controle Bluetooth|Profiles|Perfis|Tools|Ferramentas|Escolher capa local|Resume|Retomar)(\s|$)") is not None):return
         sh("input","keyevent","BACK");time.sleep(.6)
 def launch_gallery():
-    # ADB resets only this disposable test process, no user app data.
+    # Actual disposable adult test persona; no account and no optional consent.
+    # v411's FamilyPolicy requires a guardian for undisclosed ages, unlike legacy v407.
+    # Do not bypass a guardian restriction, modify preferences or grant real age verification.
     sh("am","force-stop",pkg)
     sh("am","start","-W","-n",pkg+"/paulscode.android.mupen64plusae.SplashActivity")
-    for _ in range(12):
-        try:q=ui()
-        except (ET.ParseError,subprocess.SubprocessError):time.sleep(.4);continue
-        for pattern in (r"^Continuar sem permissões$",r"^Pular$",r"^Escolher faixa$",r"^Prefiro não informar",r"^Recusar anúncios$",r"^Recusar opcionais$",r"^Não permitir$|^Don.t allow$"):
+    deadline=time.monotonic()+145
+    trace=[]
+    sleep_count=0
+    while time.monotonic()<deadline:
+        try:q=ui(timeout=15)
+        except (ET.ParseError,subprocess.SubprocessError) as exc:
+            trace.append({"ui_error":str(exc)[:150]});time.sleep(.8);continue
+        current=top()
+        labels=[label(n).strip() for n in q.iter("node") if label(n).strip() and rect(n)]
+        trace.append({"top":current,"labels":labels[:36]})
+        if pick(q,pattern=r"^Jogos bloqueados$|^Aguardando o Google Play$",own=False) is not None:
+            snapshot(out/"onboarding-protected-or-play-blocked")
+            (out/"onboarding-trace.json").write_text(json.dumps(trace,ensure_ascii=False,indent=2))
+            raise RuntimeError("Real age signal or guardian gate blocked disposable offline QA")
+        tapped=False
+        # Match the proven v410/v411 real UI path, but decline every optional permission.
+        for pattern in (r"^Continuar sem permissões$",r"^Pular$",r"^Escolher faixa$",r"^18 anos ou mais$",r"^Recusar anúncios$",r"^Recusar opcionais$",r"^Não permitir$|^Don.t allow$"):
             n=pick(q,pattern=pattern,own=False)
             if n is not None:
-                tap(n);break
-        else:
-            if pick(q,pattern=r"Privacidade",own=False) is not None:
-                n=pick(q,pattern=r"^Continuar$")
-                if n is not None:tap(n);continue
-            if "GalleryActivity" in top() and pick(q,rid="retro64Home") is not None:
-                close_drawer();return
-            time.sleep(.4)
-            continue
-        continue
-    raise RuntimeError("Gallery not reached through real onboarding")
+                print("ONBOARDING_UI:",label(n).strip(),flush=True)
+                tap(n,.85);tapped=True;break
+        if tapped:continue
+        if pick(q,pattern=r"^Privacidade$",own=False) is not None:
+            n=pick(q,pattern=r"^Continuar$",own=False)
+            if n is not None:
+                print("ONBOARDING_UI: continuar (closed-offline privacy)",flush=True)
+                tap(n,.85);continue
+        if "GalleryActivity" in current and pick(q,rid="retro64Home",enabled=False) is not None:
+            close_drawer()
+            if len(report["results"])==0:
+                snapshot(out/"00-gallery-onboarding")
+                (out/"onboarding-trace.json").write_text(json.dumps(trace,ensure_ascii=False,indent=2))
+            return
+        time.sleep(.8)
+    snapshot(out/"onboarding-failure")
+    (out/"onboarding-trace.json").write_text(json.dumps(trace,ensure_ascii=False,indent=2))
+    raise RuntimeError("Gallery not reached after 145s through real onboarding")
 def open_drawer():
     taprid("retro64ThemeToggle")
     for _ in range(5):
         q=ui()
-        if pick(q,pattern=r"^(Refresh ROMs|Atualizar ROMs|Usar celular como controle Bluetooth|Profiles|Perfis|Tools|Ferramentas)(\s|$)") is not None:return
+        if pick(q,rid="drawerNavigation") is not None or pick(q,pattern=r"^(Refresh ROMs|Atualizar ROMs|Usar celular como controle Bluetooth|Profiles|Perfis|Tools|Ferramentas)(\s|$)") is not None:return
         n=pick(q,pattern=r"^Configurações$")
         if n is not None:tap(n)
         else:time.sleep(.4)
@@ -280,7 +302,15 @@ def gameplay(row,sub):
             "status":"PASS" if logo and menu and game and game2 else "PARTIAL_ACTUAL_RENDER_REVIEW_REQUIRED"}
 def main():
     assert len(manifest)==20
-    launch_gallery();configure_fps();default=configure_profiles()
+    try:
+        launch_gallery();configure_fps();default=configure_profiles()
+    except Exception as e:
+        report["setup_error"]=str(e);save()
+        try:snapshot(out/"00-setup-failure")
+        except Exception:pass
+        try:(out/"setup-log.txt").write_text(adb("logcat","-d","-s","Retro64ClosedQA:I","GalleryActivity:I","AndroidRuntime:E","libc:F","DEBUG:F","*:S"))
+        except Exception:pass
+        raise
     report["default_renderer_UI"]=default;save()
     fail_streak=0
     for row in manifest:
